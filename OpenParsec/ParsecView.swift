@@ -119,7 +119,6 @@ struct ParsecStatusBar: View {
 				return
 			}
 			waitingForNetwork = false
-			ParsecBackgroundManager.shared.resumedAt = Date()
 			if let peerId = ParsecBackgroundManager.shared.lastPeerId {
 				let mgr = ParsecBackgroundManager.shared
 				mgr.reconnectAttempts = 1
