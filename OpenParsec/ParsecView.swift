@@ -237,6 +237,7 @@ struct ParsecStatusBar: View {
 				// silent: auto-reconnect spent its retries, dont nag with an alert
 				onSilentDisconnect()
 			} else {
+				if status == CONNECT_WRN_APPROVAL { CParsec.disconnect() }
 				DCAlertText = status.connectionMessage()
 				showDCAlert = true
 			}
