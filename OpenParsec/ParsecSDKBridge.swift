@@ -520,6 +520,10 @@ class ParsecSDKBridge: ParsecService {
 		audio_mute(muted, _audioPtr)
 	}
 
+	func restartAudio() {
+		audio_clear(&_audio)
+	}
+
 	func applyConfig() {
 
 		var parsecClientCfg = ParsecClientConfig()

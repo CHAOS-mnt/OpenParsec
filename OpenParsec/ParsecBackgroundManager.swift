@@ -66,6 +66,20 @@ class ParsecBackgroundManager {
 	private init() {
 		lastPeerId = UserDefaults.standard.string(forKey: "lastConnectedPeerId")
 		lastHostname = UserDefaults.standard.string(forKey: "lastConnectedHostname")
+		NotificationCenter.default.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { [weak self] note in
+			self?.audioInterrupted(note)
+		}
+	}
+
+	private func audioInterrupted(_ note: Notification) {
+		guard hasActiveConnection, let raw = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt, let type = AVAudioSession.InterruptionType(rawValue: raw) else { return }
+		if type == .began {
+			appNote("[audio] interrupted")
+			return
+		}
+		appNote("[audio] interruption ended, restarting the audio")
+		try? AVAudioSession.sharedInstance().setActive(true)
+		CParsec.restartAudio()
 	}
 
 	func updateShortcut() {
