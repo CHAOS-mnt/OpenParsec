@@ -709,9 +709,9 @@ class ParsecViewController: UIViewController, UIScrollViewDelegate, ParsecTouchI
 	}
 
 	func pictureShiftAboveKeyboard(_ keyboard: CGFloat) -> CGFloat? {
-		let w = view.bounds.width, h = view.bounds.height
+		let h = view.bounds.height
 		guard keyboard > 0, CParsec.hostWidth > 0, CParsec.hostHeight > 0 else { return nil }
-		let picture = min(h, w * CGFloat(CParsec.hostHeight / CParsec.hostWidth))
+		let picture = min(h, CGFloat(CParsec.hostHeight * CursorPositionHelper.picture().sy))
 		guard picture <= h - keyboard else { return nil }
 		return keyboard - (h - picture) / 2
 	}
