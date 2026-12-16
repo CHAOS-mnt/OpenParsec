@@ -703,6 +703,10 @@ struct ParsecView: View {
 
 	func post() {
 		ParsecBackgroundManager.shared.streamMuted = muted
+		ParsecBackgroundManager.shared.onRendererFallback = { [self] in
+			ParsecBackgroundManager.shared.reconnectPending = true
+			disconnect()
+		}
 		ParsecBackgroundManager.shared.onShouldDisconnect = {
 			NotificationCenter.default.post(name: NSNotification.Name("ParsecBackgroundDisconnect"), object: nil)
 		}
@@ -927,6 +931,7 @@ struct ParsecView: View {
 		}
 		ParsecBackgroundManager.shared.onResumeEndedSession = nil
 		ParsecBackgroundManager.shared.onEndedInBackground = nil
+		ParsecBackgroundManager.shared.onRendererFallback = nil
 		ParsecBackgroundManager.shared.onNextFrame = nil
 		ParsecBackgroundManager.shared.glkViewController?.isPaused = true
 
