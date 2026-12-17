@@ -222,9 +222,6 @@ struct MultiPicker<SelectionValue: Hashable>: View {
 }
 
 struct ExUI_Previews: PreviewProvider {
-	@State static var value1 = false
-	@State static var value2 = true
-
 	static var previews: some View {
 		VStack {
 			CatTitle("Category Title")
@@ -237,7 +234,7 @@ struct ExUI_Previews: PreviewProvider {
 			CatTitle("Other Controls")
 			CatList {
 				CatItem("Segmented Picker") {
-					SegmentPicker(selection: $value1, options:
+					SegmentPicker(selection: .constant(false), options:
 					[
 						Choice("False", false),
 						Choice("True", true)
@@ -245,7 +242,7 @@ struct ExUI_Previews: PreviewProvider {
 					.frame(width: 180)
 				}
 				CatItem("Multiple Choice Picker") {
-					MultiPicker(selection: $value2, options:
+					MultiPicker(selection: .constant(true), options:
 					[
 						Choice("False", false),
 						Choice("True", true)

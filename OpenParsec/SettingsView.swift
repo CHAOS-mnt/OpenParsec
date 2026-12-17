@@ -278,9 +278,7 @@ struct SettingsView: View {
 }
 
 struct SettingsView_Previews: PreviewProvider {
-	@State static var value: Bool = true
-
 	static var previews: some View {
-		SettingsView(visible: $value)
+		SettingsView(visible: .constant(true))
 	}
 }
