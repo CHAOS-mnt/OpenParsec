@@ -28,3 +28,13 @@ Temporary Items
 
 ## User settings
 xcuserdata/
+
+## xtool / SwiftPM build (scripts/*.sh)
+.build/
+.swiftpm/
+/xtool/
+/.bsp/
+/.local/
+*.ipa
+*.p12
+*.mobileprovision

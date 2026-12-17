@@ -1,0 +1,7 @@
+version: 1
+bundleID: com.aigch.OpenParsec
+# Generated from OpenParsec/Info.plist by scripts/prepare-ios.sh.
+infoPath: .build/ios-scripts/Info.plist
+iconPath: OpenParsec/Assets.xcassets/AppIcon.appiconset/icon-1024.png
+resources:
+  - OpenParsec/Assets.xcassets
