@@ -188,6 +188,7 @@ class ParsecSDKBridge: ParsecService {
 				}
 			}, nil)
 
+		parsec_hevc_patch_install()
 		audio_init(&_audio)
 
 		self._audioPtr = UnsafeRawPointer(_audio)

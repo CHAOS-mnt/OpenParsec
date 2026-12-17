@@ -8,6 +8,7 @@ let package = Package(
     name: "InputLogic",
     targets: [
         .target(name: "InputLogic", swiftSettings: [.swiftLanguageMode(.v5)]),
-        .testTarget(name: "InputLogicTests", dependencies: ["InputLogic"]),
+        .target(name: "CHEVCSlices"),
+        .testTarget(name: "InputLogicTests", dependencies: ["InputLogic", "CHEVCSlices"]),
     ]
 )

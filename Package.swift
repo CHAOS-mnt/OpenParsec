@@ -27,8 +27,11 @@ let package = Package(
                 "Info.plist",
                 "OpenParsec-Bridging-Header.h",
                 "Preview Content",
-                "audio.c",          // compiled by COpenParsecAudio
+                "audio.c",          // compiled by COpenParsecAudio, like ParsecHEVCPatch.c
                 "audio.h",
+                "HEVCSlices.h",
+                "ParsecHEVCPatch.c",
+                "ParsecHEVCPatch.h",
             ],
             swiftSettings: [
                 .swiftLanguageMode(.v5),
@@ -51,11 +54,11 @@ let package = Package(
                 .unsafeFlags(["-Xlinker", "-u", "-Xlinker", "_openparsec_scene_delegate_class"]),
             ]
         ),
-        // SwiftPM does not allow C and Swift in one target; this one includes OpenParsec/audio.c.
+        // SwiftPM does not allow C and Swift in one target; this one includes OpenParsec/*.c.
         .target(
             name: "COpenParsecAudio",
             path: "SwiftPM/COpenParsecAudio",
-            linkerSettings: [.linkedFramework("AudioToolbox")]
+            linkerSettings: [.linkedFramework("AudioToolbox"), .linkedFramework("CoreMedia"), .linkedFramework("VideoToolbox")]
         ),
         // Frameworks/ParsecSDK.framework wrapped as an .xcframework, the only form SwiftPM accepts.
         .binaryTarget(name: "ParsecSDK", path: ".build/ios-scripts/ParsecSDK.xcframework"),
