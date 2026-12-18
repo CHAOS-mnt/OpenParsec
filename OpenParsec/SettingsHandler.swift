@@ -25,6 +25,7 @@ final class SettingsStore: ObservableObject {
 			"hideStatusBar": true,
 			"rightClickPosition": RightClickPosition.firstFinger.rawValue,
 			"reverseScrollDirection": false,
+			"legacyGamepadInput": false,
 			"scrollSensitivity": 1.5,
 			"preferredFramesPerSecond": 60,
 			"showKeyboardButton": true,
@@ -143,6 +144,11 @@ final class SettingsStore: ObservableObject {
 		set { store(newValue, "reverseScrollDirection") }
 	}
 
+	var legacyGamepadInput: Bool {
+		get { defaults.bool(forKey: "legacyGamepadInput") }
+		set { store(newValue, "legacyGamepadInput") }
+	}
+
 	var scrollSensitivity: Double {
 		get { defaults.double(forKey: "scrollSensitivity") }
 		set { store(newValue, "scrollSensitivity") }
@@ -233,6 +239,7 @@ struct SettingsHandler {
 	static var hideStatusBar: Bool { get { SettingsStore.shared.hideStatusBar } set { SettingsStore.shared.hideStatusBar = newValue } }
 	static var rightClickPosition: RightClickPosition { get { SettingsStore.shared.rightClickPosition } set { SettingsStore.shared.rightClickPosition = newValue } }
 	static var reverseScrollDirection: Bool { get { SettingsStore.shared.reverseScrollDirection } set { SettingsStore.shared.reverseScrollDirection = newValue } }
+	static var legacyGamepadInput: Bool { get { SettingsStore.shared.legacyGamepadInput } set { SettingsStore.shared.legacyGamepadInput = newValue } }
 	static var scrollSensitivity: Double { get { SettingsStore.shared.scrollSensitivity } set { SettingsStore.shared.scrollSensitivity = newValue } }
 	static var preferredFramesPerSecond: Int { get { SettingsStore.shared.preferredFramesPerSecond } set { SettingsStore.shared.preferredFramesPerSecond = newValue } }
 	static var frameRate: Int { preferredFramesPerSecond == 0 ? UIScreen.main.maximumFramesPerSecond : preferredFramesPerSecond }

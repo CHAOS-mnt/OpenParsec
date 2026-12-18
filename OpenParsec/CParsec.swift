@@ -157,6 +157,7 @@ protocol ParsecService {
 	func sendVirtualKeyboardInput(text: String, isOn: Bool)
 	func sendGameControllerButtonMessage(controllerId: UInt32, _ button: ParsecGamepadButton, pressed: Bool)
 	func sendGameControllerAxisMessage(controllerId: UInt32, _ button: ParsecGamepadAxis, _ value: Int16)
+	func sendGameControllerStateMessage(controllerId: UInt32, buttons: UInt16, thumbLX: Int16, thumbLY: Int16, thumbRX: Int16, thumbRY: Int16, leftTrigger: UInt8, rightTrigger: UInt8)
 	func sendGameControllerUnplugMessage(controllerId: UInt32)
 	func sendWheelMsg(x: Int32, y: Int32)
 	func sendUserData(type: ParsecUserDataType, message: Data)
@@ -286,6 +287,10 @@ class CParsec {
 
 	static func sendGameControllerAxisMessage(controllerId: UInt32, _ button: ParsecGamepadAxis, _ value: Int16) {
 		parsecImpl.sendGameControllerAxisMessage(controllerId: controllerId, button, value)
+	}
+
+	static func sendGameControllerStateMessage(controllerId: UInt32, buttons: UInt16, thumbLX: Int16, thumbLY: Int16, thumbRX: Int16, thumbRY: Int16, leftTrigger: UInt8, rightTrigger: UInt8) {
+		parsecImpl.sendGameControllerStateMessage(controllerId: controllerId, buttons: buttons, thumbLX: thumbLX, thumbLY: thumbLY, thumbRX: thumbRX, thumbRY: thumbRY, leftTrigger: leftTrigger, rightTrigger: rightTrigger)
 	}
 
 	static func sendGameControllerUnplugMessage(controllerId: UInt32) {

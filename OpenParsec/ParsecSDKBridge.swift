@@ -725,6 +725,20 @@ class ParsecSDKBridge: ParsecService {
 		ParsecClientSendMessage(_parsec, &pmsg)
 	}
 
+	func sendGameControllerStateMessage(controllerId: UInt32, buttons: UInt16, thumbLX: Int16, thumbLY: Int16, thumbRX: Int16, thumbRY: Int16, leftTrigger: UInt8, rightTrigger: UInt8) {
+		var pmsg = ParsecMessage()
+		pmsg.type = MESSAGE_GAMEPAD_STATE
+		pmsg.gamepadState.id = controllerId
+		pmsg.gamepadState.buttons = buttons
+		pmsg.gamepadState.thumbLX = thumbLX
+		pmsg.gamepadState.thumbLY = thumbLY
+		pmsg.gamepadState.thumbRX = thumbRX
+		pmsg.gamepadState.thumbRY = thumbRY
+		pmsg.gamepadState.leftTrigger = leftTrigger
+		pmsg.gamepadState.rightTrigger = rightTrigger
+		ParsecClientSendMessage(_parsec, &pmsg)
+	}
+
 	func sendGameControllerUnplugMessage(controllerId: UInt32) {
 	    var pmsg = ParsecMessage()
 		pmsg.type = MESSAGE_GAMEPAD_UNPLUG
