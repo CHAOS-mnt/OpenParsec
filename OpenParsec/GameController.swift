@@ -8,6 +8,7 @@ class GamepadController {
     private(set) var controllers = Set<GCController>()
 	private(set) var mice = Set<GCMouse>()
 	private var lastStickAt: TimeInterval = 0
+	private var lastState: GamepadSnapshot?
     // private var panRecognizer: UIPanGestureRecognizer!
     weak var delegate: InputManagerDelegate?
 
@@ -43,7 +44,8 @@ class GamepadController {
 				guard controllers.count < maximumControllerCount else { continue }
 				controllers.insert(controller)
 				lastStickAt = 0
-				appNote("[gamepad] connected \(controller.vendorName ?? "unknown"), \(controller.productCategory), extended \(controller.extendedGamepad != nil)")
+				lastState = nil
+				appNote("[gamepad] connected \(controller.vendorName ?? "unknown"), \(controller.productCategory), extended \(controller.extendedGamepad != nil), input \(SettingsHandler.legacyGamepadInput ? "legacy" : "state")")
 			}
 
 			delegate?.inputManager(self, didConnect: controller)
@@ -80,6 +82,10 @@ class GamepadController {
 
 			controller.extendedGamepad?.leftThumbstickButton?.pressedChangedHandler =  { [weak self] (_, _, pressed) in self?.buttonChangedHandler(GAMEPAD_BUTTON_LSTICK, pressed) }
 			controller.extendedGamepad?.rightThumbstickButton?.pressedChangedHandler = { [weak self] (_, _, pressed) in self?.buttonChangedHandler(GAMEPAD_BUTTON_RSTICK, pressed) }
+
+			// Fires after any element changes. Sends the whole pad as one MESSAGE_GAMEPAD_STATE:
+			// Windows hosts drop per-axis thumbstick messages (#136), but apply full states.
+			controller.extendedGamepad?.valueChangedHandler = { [weak self] (gamepad, _) in self?.sendState(gamepad) }
 		}
 
 	}
@@ -151,6 +157,7 @@ class GamepadController {
     @objc func didDisconnectController(_ notification: Notification) {
 
         guard let controller = notification.object as? GCController, controllers.remove(controller) != nil else { return }
+		lastState = nil
 
         delegate?.inputManager(self, didDisconnect: controller)
 		CParsec.sendGameControllerUnplugMessage(controllerId: 1)
@@ -163,6 +170,7 @@ class GamepadController {
 	}
 
     func buttonChangedHandler(_ button: ParsecGamepadButton, _ pressed: Bool) {
+		guard SettingsHandler.legacyGamepadInput else { return }
         CParsec.sendGameControllerButtonMessage(controllerId: 1, button, pressed: pressed)
     }
 
@@ -171,18 +179,76 @@ class GamepadController {
     // }
 
     func triggerChangedHandler(_ button: ParsecGamepadAxis, _ value: Float, _ pressed: Bool) {
+		guard SettingsHandler.legacyGamepadInput else { return }
         CParsec.sendGameControllerAxisMessage(controllerId: 1, button, ButtonFloatToParsecInt(value))
     }
+
+	struct GamepadSnapshot: Equatable {
+		var buttons: UInt16
+		var thumbLX: Int16, thumbLY: Int16, thumbRX: Int16, thumbRY: Int16
+		var leftTrigger: UInt8, rightTrigger: UInt8
+	}
+
+	// XInput layout: thumbsticks -32768...32767 with Y up positive (GameController's sign too), triggers 0...255
+	static func thumbValue(_ value: Float) -> Int16 {
+		guard value.isFinite else { return 0 }
+		return Int16((min(max(value, -1), 1) * 32767).rounded())
+	}
+
+	static func triggerValue(_ value: Float) -> UInt8 {
+		guard value.isFinite else { return 0 }
+		return UInt8((min(max(value, 0), 1) * 255).rounded())
+	}
+
+	static func snapshot(of gamepad: GCExtendedGamepad) -> GamepadSnapshot {
+		var buttons: UInt16 = 0
+		func press(_ pressed: Bool?, _ flag: ParsecGamepadState) {
+			if pressed == true { buttons |= UInt16(truncatingIfNeeded: flag.rawValue) }
+		}
+		press(gamepad.dpad.up.isPressed, GAMEPAD_STATE_DPAD_UP)
+		press(gamepad.dpad.down.isPressed, GAMEPAD_STATE_DPAD_DOWN)
+		press(gamepad.dpad.left.isPressed, GAMEPAD_STATE_DPAD_LEFT)
+		press(gamepad.dpad.right.isPressed, GAMEPAD_STATE_DPAD_RIGHT)
+		press(gamepad.buttonMenu.isPressed, GAMEPAD_STATE_START)
+		press(gamepad.buttonOptions?.isPressed, GAMEPAD_STATE_BACK)
+		press(gamepad.leftThumbstickButton?.isPressed, GAMEPAD_STATE_LEFT_THUMB)
+		press(gamepad.rightThumbstickButton?.isPressed, GAMEPAD_STATE_RIGHT_THUMB)
+		press(gamepad.leftShoulder.isPressed, GAMEPAD_STATE_LEFT_SHOULDER)
+		press(gamepad.rightShoulder.isPressed, GAMEPAD_STATE_RIGHT_SHOULDER)
+		press(gamepad.buttonA.isPressed, GAMEPAD_STATE_A)
+		press(gamepad.buttonB.isPressed, GAMEPAD_STATE_B)
+		press(gamepad.buttonX.isPressed, GAMEPAD_STATE_X)
+		press(gamepad.buttonY.isPressed, GAMEPAD_STATE_Y)
+		return GamepadSnapshot(
+			buttons: buttons,
+			thumbLX: thumbValue(gamepad.leftThumbstick.xAxis.value),
+			thumbLY: thumbValue(gamepad.leftThumbstick.yAxis.value),
+			thumbRX: thumbValue(gamepad.rightThumbstick.xAxis.value),
+			thumbRY: thumbValue(gamepad.rightThumbstick.yAxis.value),
+			leftTrigger: triggerValue(gamepad.leftTrigger.value),
+			rightTrigger: triggerValue(gamepad.rightTrigger.value))
+	}
+
+	func sendState(_ gamepad: GCExtendedGamepad) {
+		guard !SettingsHandler.legacyGamepadInput else { return }
+		let state = Self.snapshot(of: gamepad)
+		guard state != lastState else { return }
+		lastState = state
+		CParsec.sendGameControllerStateMessage(controllerId: 1, buttons: state.buttons,
+			thumbLX: state.thumbLX, thumbLY: state.thumbLY, thumbRX: state.thumbRX, thumbRY: state.thumbRY,
+			leftTrigger: state.leftTrigger, rightTrigger: state.rightTrigger)
+	}
 
     func noteStick(_ xvalue: Float, _ yvalue: Float) {
 		guard abs(xvalue) > 0.3 || abs(yvalue) > 0.3 else { return }
 		let now = ProcessInfo.processInfo.systemUptime
-		if now - lastStickAt > 10 { appNote("[gamepad] stick input reached the app") }
+		if now - lastStickAt > 10 { appNote("[gamepad] stick input reached the app, sent as \(SettingsHandler.legacyGamepadInput ? "axis events" : "full state")") }
 		lastStickAt = now
 	}
 
     func thumbLstickChangedHandler(_ xvalue: Float, _ yvalue: Float) {
 		noteStick(xvalue, yvalue)
+		guard SettingsHandler.legacyGamepadInput else { return }
         CParsec.sendGameControllerAxisMessage(controllerId: 1, GAMEPAD_AXIS_LX, ButtonFloatToParsecInt(xvalue))
 		CParsec.sendGameControllerAxisMessage(controllerId: 1, GAMEPAD_AXIS_LY, ButtonFloatToParsecInt(-yvalue))
 
@@ -190,6 +256,7 @@ class GamepadController {
 
 	func thumbRstickChangedHandler(_ xvalue: Float, _ yvalue: Float) {
 		noteStick(xvalue, yvalue)
+		guard SettingsHandler.legacyGamepadInput else { return }
         CParsec.sendGameControllerAxisMessage(controllerId: 1, GAMEPAD_AXIS_RX, ButtonFloatToParsecInt(xvalue))
 		CParsec.sendGameControllerAxisMessage(controllerId: 1, GAMEPAD_AXIS_RY, ButtonFloatToParsecInt(-yvalue))
     }
