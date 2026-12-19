@@ -11,6 +11,7 @@ final class SettingsStore: ObservableObject {
 			"resolution": ParsecResolution.client.rawValue,
 			"bitrate": 0,
 			"decoder": DecoderPref.h264.rawValue,
+			"videoScaling": VideoScaling.fit.rawValue,
 			"cursorMode": CursorMode.touchpad.rawValue,
 			"cursorMomentum": true,
 			"tapToDrag": false,
@@ -72,6 +73,11 @@ final class SettingsStore: ObservableObject {
 	var decoder: DecoderPref {
 		get { DecoderPref(rawValue: defaults.integer(forKey: "decoder")) ?? .h264 }
 		set { store(newValue.rawValue, "decoder") }
+	}
+
+	var videoScaling: VideoScaling {
+		get { VideoScaling(rawValue: defaults.integer(forKey: "videoScaling")) ?? .fit }
+		set { store(newValue.rawValue, "videoScaling") }
 	}
 
 	var cursorMode: CursorMode {
@@ -225,6 +231,7 @@ struct SettingsHandler {
 	static var resolution: ParsecResolution { get { SettingsStore.shared.resolution } set { SettingsStore.shared.resolution = newValue } }
 	static var bitrate: Int { get { SettingsStore.shared.bitrate } set { SettingsStore.shared.bitrate = newValue } }
 	static var decoder: DecoderPref { get { SettingsStore.shared.decoder } set { SettingsStore.shared.decoder = newValue } }
+	static var videoScaling: VideoScaling { get { SettingsStore.shared.videoScaling } set { SettingsStore.shared.videoScaling = newValue } }
 	static var cursorMode: CursorMode { get { SettingsStore.shared.cursorMode } set { SettingsStore.shared.cursorMode = newValue } }
 	static var cursorMomentum: Bool { get { SettingsStore.shared.cursorMomentum } set { SettingsStore.shared.cursorMomentum = newValue } }
 	static var tapToDrag: Bool { get { SettingsStore.shared.tapToDrag } set { SettingsStore.shared.tapToDrag = newValue } }

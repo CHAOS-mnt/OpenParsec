@@ -6,11 +6,11 @@ private let nv12Source = """
 #include <metal_stdlib>
 using namespace metal;
 struct VOut { float4 pos [[position]]; float2 uv; };
-vertex VOut vs(uint vid [[vertex_id]]) {
+vertex VOut vs(uint vid [[vertex_id]], constant float4 &crop [[buffer(0)]]) {
 	float2 p = float2(float(vid & 1), float(vid >> 1));
 	VOut o;
 	o.pos = float4(p.x * 2.0 - 1.0, 1.0 - p.y * 2.0, 0.0, 1.0);
-	o.uv = p;
+	o.uv = crop.xy + p * crop.zw;
 	return o;
 }
 fragment float4 fs(VOut in [[stage_in]], texture2d<float> yt [[texture(0)]], texture2d<float> ct [[texture(1)]], sampler s [[sampler(0)]]) {
@@ -51,6 +51,7 @@ class ParsecMetalRenderer: NSObject, MTKViewDelegate {
 	private let lock = NSLock()
 	private var running = false
 	private var redraw = true
+	private var drawnScaling = VideoScaling.fit
 	private var layer: CAMetalLayer?
 	private var pollTimeout: UInt32 = 16
 	private let stopped = DispatchSemaphore(value: 0)
@@ -147,11 +148,13 @@ class ParsecMetalRenderer: NSObject, MTKViewDelegate {
 			let status = CParsec.pollFrame(timeout: timeout, callback: frameCallback, opaque: Unmanaged.passUnretained(self).toOpaque())
 			waited += CACurrentMediaTime() - pollStart - (uploading - uploadedBefore)
 			polls += 1
+			let scaling = SettingsHandler.videoScaling
 			lock.lock()
-			let want = redraw || newFrame
+			let want = redraw || newFrame || scaling != drawnScaling
 			redraw = false
 			lock.unlock()
 			if want {
+				drawnScaling = scaling
 				newFrame = false
 				present()
 			} else {
@@ -220,10 +223,24 @@ class ParsecMetalRenderer: NSObject, MTKViewDelegate {
 		}
 		if current >= 0, let p = planes[current] {
 			let d = CGSize(width: drawable.texture.width, height: drawable.texture.height)
-			let s = min(d.width / frameSize.width, d.height / frameSize.height)
-			let w = frameSize.width * s
-			let h = frameSize.height * s
+			var w = d.width
+			var h = d.height
+			var crop = SIMD4<Float>(0, 0, 1, 1)
+			switch SettingsHandler.videoScaling {
+			case .fit:
+				let s = min(d.width / frameSize.width, d.height / frameSize.height)
+				w = frameSize.width * s
+				h = frameSize.height * s
+			case .fill:
+				let s = max(d.width / frameSize.width, d.height / frameSize.height)
+				let fx = Float(d.width / (frameSize.width * s))
+				let fy = Float(d.height / (frameSize.height * s))
+				crop = SIMD4<Float>((1 - fx) / 2, (1 - fy) / 2, fx, fy)
+			case .stretch:
+				break
+			}
 			enc.setViewport(MTLViewport(originX: Double((d.width - w) / 2), originY: Double((d.height - h) / 2), width: Double(w), height: Double(h), znear: 0, zfar: 1))
+			enc.setVertexBytes(&crop, length: MemoryLayout<SIMD4<Float>>.size, index: 0)
 			enc.setRenderPipelineState(pipeline)
 			enc.setFragmentTexture(p.y, index: 0)
 			enc.setFragmentTexture(p.c, index: 1)

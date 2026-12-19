@@ -709,9 +709,9 @@ class ParsecViewController: UIViewController, UIScrollViewDelegate, ParsecTouchI
 	}
 
 	func pictureShiftAboveKeyboard(_ keyboard: CGFloat) -> CGFloat? {
-		let w = view.bounds.width, h = view.bounds.height
+		let h = view.bounds.height
 		guard keyboard > 0, CParsec.hostWidth > 0, CParsec.hostHeight > 0 else { return nil }
-		let picture = min(h, w * CGFloat(CParsec.hostHeight / CParsec.hostWidth))
+		let picture = min(h, CGFloat(CParsec.hostHeight * CursorPositionHelper.picture().sy))
 		guard picture <= h - keyboard else { return nil }
 		return keyboard - (h - picture) / 2
 	}
@@ -965,7 +965,7 @@ extension ParsecViewController: UIGestureRecognizerDelegate {
 		lastTapTime = nil
 		if SettingsHandler.cursorMode == .direct {
 			if let t = activeTouches.first {
-				cursorContentPos = clampToContent(contentView.convert(t.location(in: view), from: view))
+				cursorContentPos = edgeAssisted(clampToContent(contentView.convert(t.location(in: view), from: view)), moving: nil)
 				CParsec.sendMousePosition(Int32(cursorContentPos.x), Int32(cursorContentPos.y))
 				positionCursorOverlay()
 			}
@@ -1028,14 +1028,14 @@ extension ParsecViewController: UIGestureRecognizerDelegate {
 		}
 
 		if SettingsHandler.cursorMode == .direct {
-			cursorContentPos = clampToContent(contentView.convert(loc, from: view))
+			cursorContentPos = edgeAssisted(clampToContent(contentView.convert(loc, from: view)), moving: nil)
 		} else {
 			// Relative finger movement, predicted locally; sensitivity scales down with zoom so the
 			// cursor tracks the visible finger.
 			let s = CGFloat(mouseSensitivity) / zoom
 			let dcx = (loc.x - prev.x) * s
 			let dcy = (loc.y - prev.y) * s
-			cursorContentPos = clampToContent(CGPoint(x: cursorContentPos.x + dcx, y: cursorContentPos.y + dcy))
+			cursorContentPos = edgeAssisted(clampToContent(CGPoint(x: cursorContentPos.x + dcx, y: cursorContentPos.y + dcy)), moving: CGPoint(x: dcx, y: dcy))
 			// Smoothed velocity so a quick flick keeps gliding after the finger lifts.
 			let now = CACurrentMediaTime()
 			let dt = CGFloat(now - lastCursorMoveTime)
@@ -1155,8 +1155,8 @@ extension ParsecViewController: UIGestureRecognizerDelegate {
 			cursorVelocity.x *= decay
 			cursorVelocity.y *= decay
 			let before = cursorContentPos
-			cursorContentPos = clampToContent(CGPoint(x: cursorContentPos.x + cursorVelocity.x * dt,
-													  y: cursorContentPos.y + cursorVelocity.y * dt))
+			cursorContentPos = edgeAssisted(clampToContent(CGPoint(x: cursorContentPos.x + cursorVelocity.x * dt,
+													  y: cursorContentPos.y + cursorVelocity.y * dt)), moving: cursorVelocity)
 			if !CParsec.mouseInfo.mousePositionRelative {
 				CParsec.sendMousePosition(Int32(cursorContentPos.x), Int32(cursorContentPos.y))
 			}
@@ -1249,6 +1249,19 @@ extension ParsecViewController: UIGestureRecognizerDelegate {
 		let w = view.bounds.width
 		let h = view.bounds.height
 		return CGPoint(x: min(max(0, p.x), w), y: min(max(0, p.y), h))
+	}
+
+	private func edgeAssisted(_ p: CGPoint, moving d: CGPoint?) -> CGPoint {
+		let pic = CursorPositionHelper.picture()
+		let left = max(CGFloat(pic.x), 0)
+		let top = max(CGFloat(pic.y), 0)
+		let right = min((CGFloat(pic.x) + CGFloat(CParsec.hostWidth * pic.sx)).rounded(.up), view.bounds.width)
+		let bottom = min((CGFloat(pic.y) + CGFloat(CParsec.hostHeight * pic.sy)).rounded(.up), view.bounds.height)
+		let reach = 12 / max(scrollView.zoomScale, 1)
+		var q = p
+		if q.x < left + reach && (d?.x ?? -1) < 0 { q.x = left } else if q.x > right - reach && (d?.x ?? 1) > 0 { q.x = right }
+		if q.y < top + reach && (d?.y ?? -1) < 0 { q.y = top } else if q.y > bottom - reach && (d?.y ?? 1) > 0 { q.y = bottom }
+		return q
 	}
 
 	// Places the cursor overlay at the cursor's content position projected into screen space,
@@ -1400,7 +1413,7 @@ extension ParsecViewController: UIGestureRecognizerDelegate {
 		let next = CGPoint(x: min(max(0, off.x + v.x * dt), maxX), y: min(max(0, off.y + v.y * dt), maxY))
 		guard next != off else { return false }
 		scrollView.setContentOffset(next, animated: false)
-		cursorContentPos = clampToContent(contentView.convert(edgeScrollPoint, from: view))
+		cursorContentPos = edgeAssisted(clampToContent(contentView.convert(edgeScrollPoint, from: view)), moving: nil)
 		CParsec.sendMousePosition(Int32(cursorContentPos.x), Int32(cursorContentPos.y))
 		positionCursorOverlay()
 		return true

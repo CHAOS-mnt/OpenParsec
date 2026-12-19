@@ -154,6 +154,14 @@ struct SettingsView: View {
 									Toggle("", isOn: $settings.constantFps)
 										.frame(width: 80)
 								}
+								CatItem("Picture") {
+									MultiPicker(selection: $settings.videoScaling, options:
+									[
+										Choice("Fit", VideoScaling.fit),
+										Choice("Fill", VideoScaling.fill),
+										Choice("Stretch", VideoScaling.stretch)
+									])
+								}
 								CatItem("Codec") {
 									MultiPicker(selection: $settings.decoder, options:
 									[

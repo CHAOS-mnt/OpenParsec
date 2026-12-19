@@ -21,47 +21,46 @@ extension String {
 	}
 }
 
+struct PictureRect {
+	let x: Float
+	let y: Float
+	let sx: Float
+	let sy: Float
+}
+
 class CursorPositionHelper {
-	static func toHost(_ xp: Int, _ yp: Int) -> (Int, Int) {
+	static func picture() -> PictureRect {
 		let xh = CParsec.hostWidth
 		let yh = CParsec.hostHeight
 		let xc = CParsec.clientWidth
 		let yc = CParsec.clientHeight
-
-		let tc = yc / xc
-		let th = yh / xh
-
-		var xa: Float
-		var ya: Float
-		if th < tc {
-			xa = Float(xp) * xh / xc
-			ya = (Float(yp) - 0.5 * (yc - xc*th)) * xh / xc
-		} else {
-			ya = Float(yp) * yh / yc
-			xa = (Float(xp) - 0.5 * (xc - yc/th)) * yh / yc
+		var sx = xc / xh
+		var sy = yc / yh
+		switch SettingsHandler.videoScaling {
+		case .fit:
+			sx = min(sx, sy)
+			sy = sx
+		case .fill:
+			sx = max(sx, sy)
+			sy = sx
+		case .stretch:
+			break
 		}
+		return PictureRect(x: (xc - xh * sx) / 2, y: (yc - yh * sy) / 2, sx: sx, sy: sy)
+	}
+
+	static func toHost(_ xp: Int, _ yp: Int) -> (Int, Int) {
+		let p = picture()
+		let xa = (Float(xp) - p.x) / p.sx
+		let ya = (Float(yp) - p.y) / p.sy
 
 		return (Int(ParsecSDKBridge.clamp(xa, minValue: 0, maxValue: CParsec.hostWidth)), Int(ParsecSDKBridge.clamp(ya, minValue: 0, maxValue: CParsec.hostHeight)))
 	}
 
 	static func toClient(_ xa: Int, _ ya: Int) -> (Int, Int) {
-		let xh = CParsec.hostWidth
-		let yh = CParsec.hostHeight
-		let xc = CParsec.clientWidth
-		let yc = CParsec.clientHeight
-
-		let tc = yc / xc
-		let th = yh / xh
-
-		var xp: Float
-		var yp: Float
-		if th < tc {
-			xp = Float(xa) * xc / xh
-			yp = Float(ya) * xc / xh + 0.5 * (yc - xc*th)
-		} else {
-			yp = Float(ya) * yc / yh
-			xp = Float(xa) * yc / yh + 0.5 * (xc - yc/th)
-		}
+		let p = picture()
+		let xp = Float(xa) * p.sx + p.x
+		let yp = Float(ya) * p.sy + p.y
 
 		return (Int(ParsecSDKBridge.clamp(xp, minValue: 0, maxValue: CParsec.clientWidth)), Int(ParsecSDKBridge.clamp(yp, minValue: 0, maxValue: CParsec.clientHeight)))
 	}
