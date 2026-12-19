@@ -1,6 +1,7 @@
 import UIKit
 import AVFoundation
 import GLKit
+import ParsecSDK
 
 protocol RenderLoop: AnyObject {
 	var isPaused: Bool { get set }
@@ -34,6 +35,8 @@ class ParsecBackgroundManager {
 	var resumedAt: Date?
 	var isPaused = false
 	private var holdTask: UIBackgroundTaskIdentifier = .invalid
+	private var audioCheck: Timer?
+	var streamMuted = false
 	private var backgroundAt: Date?
 	private var endedInBackground = false
 	var onResumeEndedSession: (() -> Void)?
@@ -63,6 +66,20 @@ class ParsecBackgroundManager {
 	private init() {
 		lastPeerId = UserDefaults.standard.string(forKey: "lastConnectedPeerId")
 		lastHostname = UserDefaults.standard.string(forKey: "lastConnectedHostname")
+		NotificationCenter.default.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { [weak self] note in
+			self?.audioInterrupted(note)
+		}
+	}
+
+	private func audioInterrupted(_ note: Notification) {
+		guard hasActiveConnection, let raw = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt, let type = AVAudioSession.InterruptionType(rawValue: raw) else { return }
+		if type == .began {
+			appNote("[audio] interrupted")
+			return
+		}
+		appNote("[audio] interruption ended, restarting the audio")
+		try? AVAudioSession.sharedInstance().setActive(true)
+		CParsec.restartAudio()
 	}
 
 	func updateShortcut() {
@@ -107,6 +124,8 @@ class ParsecBackgroundManager {
 	}
 
 	func sceneDidBecomeActive() {
+		audioCheck?.invalidate()
+		audioCheck = nil
 		// Takes priority over isPiPActive check because stopPiP() is async
 		if didDisconnectDueToBackground, let peerId = lastPeerId {
 			didDisconnectDueToBackground = false
@@ -128,6 +147,40 @@ class ParsecBackgroundManager {
 				didDisconnectDueToBackground = true
 			}
 		}
+	}
+
+	func pauseInBackground(hold: Bool) {
+		glkViewController?.isPaused = true
+		CParsec.sendReleaseMessage()
+		isPaused = true
+		if hold && SettingsHandler.backgroundAudio && !streamMuted {
+			keepAudioInBackground()
+		} else {
+			CParsec.pause()
+			if hold { holdSessionInBackground() }
+		}
+	}
+
+	private func keepAudioInBackground() {
+		CParsec.pause(video: true, audio: false)
+		try? AVAudioSession.sharedInstance().setActive(true)
+		if backgroundAt == nil { backgroundAt = Date() }
+		var failingSince: Date?
+		audioCheck?.invalidate()
+		audioCheck = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
+			var pcs = ParsecClientStatus()
+			let status = CParsec.getStatusEx(&pcs)
+			let decodeError = (DECODE_ERR_BUFFER.rawValue...DECODE_ERR_INIT.rawValue).contains(status.rawValue)
+			if (status == PARSEC_OK || decodeError) && !pcs.networkFailure {
+				failingSince = nil
+				return
+			}
+			if failingSince == nil { failingSince = Date() }
+			if (status != PARSEC_OK && !decodeError) || Date().timeIntervalSince(failingSince!) >= 10 {
+				self?.endSessionInBackground("the stream stopped while its audio played")
+			}
+		}
+		appNote("[background] audio stays on, video paused")
 	}
 
 	func holdSessionInBackground() {
@@ -159,6 +212,8 @@ class ParsecBackgroundManager {
 	}
 
 	private func endHoldTask() {
+		audioCheck?.invalidate()
+		audioCheck = nil
 		guard holdTask != .invalid else { return }
 		UIApplication.shared.endBackgroundTask(holdTask)
 		holdTask = .invalid

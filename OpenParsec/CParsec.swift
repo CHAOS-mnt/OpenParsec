@@ -146,6 +146,7 @@ protocol ParsecService {
 	func glDestroy()
 	func pollFrame(timeout: UInt32, callback: ParsecFrameCallback, opaque: UnsafeRawPointer) -> ParsecStatus
 	func setMuted(_ muted: Bool)
+	func restartAudio()
 	func applyConfig()
 	func sendMouseMessage(_ button: ParsecMouseButton, _ x: Int32, _ y: Int32, _ pressed: Bool)
 	func sendMouseClickMessage(_ button: ParsecMouseButton, _ pressed: Bool)
@@ -237,6 +238,10 @@ class CParsec {
 
 	static func setMuted(_ muted: Bool) {
 		parsecImpl.setMuted(muted)
+	}
+
+	static func restartAudio() {
+		parsecImpl.restartAudio()
 	}
 
 	static func applyConfig() {

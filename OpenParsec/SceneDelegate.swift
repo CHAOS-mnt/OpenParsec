@@ -98,11 +98,7 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 		}
 
 		if !pipAttempted && ParsecBackgroundManager.shared.hasActiveConnection {
-			ParsecBackgroundManager.shared.glkViewController?.isPaused = true
-			CParsec.sendReleaseMessage()
-			CParsec.pause()
-			ParsecBackgroundManager.shared.isPaused = true
-			ParsecBackgroundManager.shared.holdSessionInBackground()
+			ParsecBackgroundManager.shared.pauseInBackground(hold: true)
 		}
 
 		if ParsecBackgroundManager.shared.hasActiveConnection {
