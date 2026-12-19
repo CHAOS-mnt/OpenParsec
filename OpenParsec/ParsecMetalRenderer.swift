@@ -42,6 +42,9 @@ class ParsecMetalRenderer: NSObject, MTKViewDelegate {
 	private var newFrame = false
 	private var frameSize = CGSize.zero
 	let updateImage: () -> Void
+	static var unusable = false
+	var onUndrawable: ((String) -> Void)?
+	private var undrawable = 0
 
 	var device: MTLDevice { queue.device }
 
@@ -176,12 +179,19 @@ class ParsecMetalRenderer: NSObject, MTKViewDelegate {
 			}
 		}
 		let w = Int(f.width), h = Int(f.height), stride = Int(f.fullWidth), rows = Int(f.fullHeight)
-		guard f.isWholeNV12 else { return }
+		guard f.isWholeNV12 else {
+			cannotDraw("format \(f.format.rawValue)")
+			return
+		}
 		let slot = (current + 1) % planes.count
 		if planes[slot]?.y.width != w || planes[slot]?.y.height != h {
 			planes[slot] = makePlanes(w, h)
 		}
-		guard let p = planes[slot] else { return }
+		guard let p = planes[slot] else {
+			cannotDraw("no texture for \(w)x\(h)")
+			return
+		}
+		undrawable = 0
 		let started = CACurrentMediaTime()
 		if lastArrival > 0 { arrivalGaps.append(started - lastArrival) }
 		lastArrival = started
@@ -195,6 +205,13 @@ class ParsecMetalRenderer: NSObject, MTKViewDelegate {
 		if #available(iOS 15.0, *) {
 			PictureInPictureManager.shared.feedFrame(f, image)
 		}
+	}
+
+	private func cannotDraw(_ why: String) {
+		undrawable += 1
+		guard undrawable >= 30, let report = onUndrawable else { return }
+		onUndrawable = nil
+		DispatchQueue.main.async { report(why) }
 	}
 
 	private func makePlanes(_ w: Int, _ h: Int) -> (y: MTLTexture, c: MTLTexture)? {

@@ -126,11 +126,16 @@ class ParsecViewController: UIViewController, UIScrollViewDelegate, ParsecTouchI
 		super.init(nibName: nil, bundle: nil)
 
 		let update: () -> Void = { [weak self] in self?.updateImage() }
-		let metal = SettingsHandler.renderer == .metal ? ParsecMetalViewController(viewController: self, updateImage: update) : nil
-		if let metal = metal, metal.metalRenderer != nil {
+		let metal = SettingsHandler.renderer == .metal && !ParsecMetalRenderer.unusable ? ParsecMetalViewController(viewController: self, updateImage: update) : nil
+		if let metal = metal, let renderer = metal.metalRenderer {
 			self.glkView = metal
 			CParsec.runningRenderer = .metal
 			appNote("[renderer] metal")
+			renderer.onUndrawable = { why in
+				ParsecMetalRenderer.unusable = true
+				appNote("[renderer] metal could not draw the stream (\(why)), switching to opengl")
+				ParsecBackgroundManager.shared.onRendererFallback?()
+			}
 		} else {
 			CParsec.runningRenderer = .opengl
 			appNote("[renderer] opengl")
