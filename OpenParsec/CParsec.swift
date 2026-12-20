@@ -146,6 +146,7 @@ protocol ParsecService {
 	func glDestroy()
 	func pollFrame(timeout: UInt32, callback: ParsecFrameCallback, opaque: UnsafeRawPointer) -> ParsecStatus
 	func setMuted(_ muted: Bool)
+	func restartAudio()
 	func applyConfig()
 	func sendMouseMessage(_ button: ParsecMouseButton, _ x: Int32, _ y: Int32, _ pressed: Bool)
 	func sendMouseClickMessage(_ button: ParsecMouseButton, _ pressed: Bool)
@@ -157,6 +158,7 @@ protocol ParsecService {
 	func sendVirtualKeyboardInput(text: String, isOn: Bool)
 	func sendGameControllerButtonMessage(controllerId: UInt32, _ button: ParsecGamepadButton, pressed: Bool)
 	func sendGameControllerAxisMessage(controllerId: UInt32, _ button: ParsecGamepadAxis, _ value: Int16)
+	func sendGameControllerStateMessage(controllerId: UInt32, buttons: UInt16, thumbLX: Int16, thumbLY: Int16, thumbRX: Int16, thumbRY: Int16, leftTrigger: UInt8, rightTrigger: UInt8)
 	func sendGameControllerUnplugMessage(controllerId: UInt32)
 	func sendWheelMsg(x: Int32, y: Int32)
 	func sendUserData(type: ParsecUserDataType, message: Data)
@@ -239,6 +241,10 @@ class CParsec {
 		parsecImpl.setMuted(muted)
 	}
 
+	static func restartAudio() {
+		parsecImpl.restartAudio()
+	}
+
 	static func applyConfig() {
 		parsecImpl.applyConfig()
 	}
@@ -286,6 +292,10 @@ class CParsec {
 
 	static func sendGameControllerAxisMessage(controllerId: UInt32, _ button: ParsecGamepadAxis, _ value: Int16) {
 		parsecImpl.sendGameControllerAxisMessage(controllerId: controllerId, button, value)
+	}
+
+	static func sendGameControllerStateMessage(controllerId: UInt32, buttons: UInt16, thumbLX: Int16, thumbLY: Int16, thumbRX: Int16, thumbRY: Int16, leftTrigger: UInt8, rightTrigger: UInt8) {
+		parsecImpl.sendGameControllerStateMessage(controllerId: controllerId, buttons: buttons, thumbLX: thumbLX, thumbLY: thumbLY, thumbRX: thumbRX, thumbRY: thumbRY, leftTrigger: leftTrigger, rightTrigger: rightTrigger)
 	}
 
 	static func sendGameControllerUnplugMessage(controllerId: UInt32) {

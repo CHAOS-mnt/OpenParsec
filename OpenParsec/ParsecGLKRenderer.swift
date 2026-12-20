@@ -40,6 +40,12 @@ class ParsecGLKRenderer: NSObject, GLKViewDelegate, GLKViewControllerDelegate {
 			lastSize = sizeInPoints
 			lastScale = view.contentScaleFactor
 		}
+		let picture = CursorPositionHelper.picture()
+		let fit = min(CParsec.clientWidth / CParsec.hostWidth, CParsec.clientHeight / CParsec.hostHeight)
+		if fit > 0 {
+			let scale = CGAffineTransform(scaleX: CGFloat(picture.sx / fit), y: CGFloat(picture.sy / fit))
+			if view.transform != scale { view.transform = scale }
+		}
 
 		// timeout in ms: 16ms = ~60fps, 8ms = ~120fps
 		let fps = glkViewController.framesPerSecond > 0 ? glkViewController.framesPerSecond : 60

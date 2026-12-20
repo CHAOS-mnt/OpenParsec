@@ -105,6 +105,12 @@ enum DecoderPref: Int {
     case h265 = 1
 }
 
+enum VideoScaling: Int {
+	case fit
+	case fill
+	case stretch
+}
+
 enum CursorMode: Int {
     case touchpad = 0
     case direct = 1
@@ -481,8 +487,9 @@ class ParsecSDKBridge: ParsecService {
 		let scale = min(clientWidth / hostWidth, clientHeight / hostHeight)
 		let atOrigin = abs(Float(event.cursor.positionX) - (clientWidth - hostWidth * scale) / 2) < 1 && abs(Float(event.cursor.positionY) - (clientHeight - hostHeight * scale) / 2) < 1
 		if didSetDimensions && !settling && !atOrigin && (prevHidden || prevRelative || !isEcho) && !event.cursor.relative && !event.cursor.hidden {
-			mouseInfo.mouseX = ParsecSDKBridge.clamp(Int32(clamping: event.cursor.positionX), minValue: 0, maxValue: Int32(clientWidth))
-			mouseInfo.mouseY = ParsecSDKBridge.clamp(Int32(clamping: event.cursor.positionY), minValue: 0, maxValue: Int32(clientHeight))
+			let shown = fromFitted(Float(event.cursor.positionX), Float(event.cursor.positionY))
+			mouseInfo.mouseX = ParsecSDKBridge.clamp(Int32(shown.x.rounded()), minValue: 0, maxValue: Int32(clientWidth))
+			mouseInfo.mouseY = ParsecSDKBridge.clamp(Int32(shown.y.rounded()), minValue: 0, maxValue: Int32(clientHeight))
 		}
 
 		if event.cursor.imageUpdate || !sawCursor {
@@ -519,6 +526,10 @@ class ParsecSDKBridge: ParsecService {
 
 	func setMuted(_ muted: Bool) {
 		audio_mute(muted, _audioPtr)
+	}
+
+	func restartAudio() {
+		audio_clear(&_audio)
 	}
 
 	func applyConfig() {
@@ -575,14 +586,29 @@ class ParsecSDKBridge: ParsecService {
 		return min(max(value, minValue), maxValue)
 	}
 
+	private func toFitted(_ x: Float, _ y: Float) -> (x: Float, y: Float) {
+		guard SettingsHandler.videoScaling != .fit, hostWidth > 0, hostHeight > 0 else { return (x, y) }
+		let p = CursorPositionHelper.picture()
+		let fit = min(clientWidth / hostWidth, clientHeight / hostHeight)
+		return ((x - p.x) / p.sx * fit + (clientWidth - hostWidth * fit) / 2, (y - p.y) / p.sy * fit + (clientHeight - hostHeight * fit) / 2)
+	}
+
+	private func fromFitted(_ x: Float, _ y: Float) -> (x: Float, y: Float) {
+		guard SettingsHandler.videoScaling != .fit, hostWidth > 0, hostHeight > 0 else { return (x, y) }
+		let p = CursorPositionHelper.picture()
+		let fit = min(clientWidth / hostWidth, clientHeight / hostHeight)
+		return ((x - (clientWidth - hostWidth * fit) / 2) / fit * p.sx + p.x, (y - (clientHeight - hostHeight * fit) / 2) / fit * p.sy + p.y)
+	}
+
 	func sendMousePosition(_ x: Int32, _ y: Int32) {
 		lastMoveSent = CACurrentMediaTime()
 		mouseInfo.mouseX = ParsecSDKBridge.clamp(x, minValue: 0, maxValue: Int32(self.clientWidth))
 		mouseInfo.mouseY = ParsecSDKBridge.clamp(y, minValue: 0, maxValue: Int32(self.clientHeight))
 		var motionMessage = ParsecMessage()
 		motionMessage.type = MESSAGE_MOUSE_MOTION
-		motionMessage.mouseMotion.x = x
-		motionMessage.mouseMotion.y = y
+		let sdk = toFitted(Float(x), Float(y))
+		motionMessage.mouseMotion.x = Int32(sdk.x.rounded())
+		motionMessage.mouseMotion.y = Int32(sdk.y.rounded())
 		ParsecClientSendMessage(_parsec, &motionMessage)
 	}
 
@@ -723,6 +749,20 @@ class ParsecSDKBridge: ParsecService {
 		pmsg.gamepadAxis.id = controllerId
 		pmsg.gamepadAxis.axis = button
 		pmsg.gamepadAxis.value = value
+		ParsecClientSendMessage(_parsec, &pmsg)
+	}
+
+	func sendGameControllerStateMessage(controllerId: UInt32, buttons: UInt16, thumbLX: Int16, thumbLY: Int16, thumbRX: Int16, thumbRY: Int16, leftTrigger: UInt8, rightTrigger: UInt8) {
+		var pmsg = ParsecMessage()
+		pmsg.type = MESSAGE_GAMEPAD_STATE
+		pmsg.gamepadState.id = controllerId
+		pmsg.gamepadState.buttons = buttons
+		pmsg.gamepadState.thumbLX = thumbLX
+		pmsg.gamepadState.thumbLY = thumbLY
+		pmsg.gamepadState.thumbRX = thumbRX
+		pmsg.gamepadState.thumbRY = thumbRY
+		pmsg.gamepadState.leftTrigger = leftTrigger
+		pmsg.gamepadState.rightTrigger = rightTrigger
 		ParsecClientSendMessage(_parsec, &pmsg)
 	}
 

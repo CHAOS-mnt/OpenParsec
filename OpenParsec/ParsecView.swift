@@ -119,7 +119,6 @@ struct ParsecStatusBar: View {
 				return
 			}
 			waitingForNetwork = false
-			ParsecBackgroundManager.shared.resumedAt = Date()
 			if let peerId = ParsecBackgroundManager.shared.lastPeerId {
 				let mgr = ParsecBackgroundManager.shared
 				mgr.reconnectAttempts = 1
@@ -237,6 +236,7 @@ struct ParsecStatusBar: View {
 				// silent: auto-reconnect spent its retries, dont nag with an alert
 				onSilentDisconnect()
 			} else {
+				if status == CONNECT_WRN_APPROVAL { CParsec.disconnect() }
 				DCAlertText = status.connectionMessage()
 				showDCAlert = true
 			}
@@ -705,6 +705,11 @@ struct ParsecView: View {
 	}
 
 	func post() {
+		ParsecBackgroundManager.shared.streamMuted = muted
+		ParsecBackgroundManager.shared.onRendererFallback = { [self] in
+			ParsecBackgroundManager.shared.reconnectPending = true
+			disconnect()
+		}
 		ParsecBackgroundManager.shared.onShouldDisconnect = {
 			NotificationCenter.default.post(name: NSNotification.Name("ParsecBackgroundDisconnect"), object: nil)
 		}
@@ -724,13 +729,7 @@ struct ParsecView: View {
 		if #available(iOS 15.0, *) {
 			PictureInPictureManager.shared.onPiPStopped = { [self] in
 				if UIApplication.shared.applicationState != .active {
-					ParsecBackgroundManager.shared.glkViewController?.isPaused = true
-					CParsec.sendReleaseMessage()
-					CParsec.pause()
-					ParsecBackgroundManager.shared.isPaused = true
-					if UIApplication.shared.applicationState == .background {
-						ParsecBackgroundManager.shared.holdSessionInBackground()
-					}
+					ParsecBackgroundManager.shared.pauseInBackground(hold: UIApplication.shared.applicationState == .background)
 				} else {
 					if ParsecBackgroundManager.shared.isReconnecting {
 						return
@@ -750,13 +749,7 @@ struct ParsecView: View {
 			}
 			PictureInPictureManager.shared.onPiPStartFailed = {
 				if UIApplication.shared.applicationState != .active {
-					ParsecBackgroundManager.shared.glkViewController?.isPaused = true
-					CParsec.sendReleaseMessage()
-					CParsec.pause()
-					ParsecBackgroundManager.shared.isPaused = true
-					if UIApplication.shared.applicationState == .background {
-						ParsecBackgroundManager.shared.holdSessionInBackground()
-					}
+					ParsecBackgroundManager.shared.pauseInBackground(hold: UIApplication.shared.applicationState == .background)
 				}
 			}
 		}
@@ -900,6 +893,7 @@ struct ParsecView: View {
 
 	func toggleMute() {
 		muted.toggle()
+		ParsecBackgroundManager.shared.streamMuted = muted
 		CParsec.setMuted(muted)
 		if muted {
 			CParsec.pause(video: false, audio: true)
@@ -940,6 +934,7 @@ struct ParsecView: View {
 		}
 		ParsecBackgroundManager.shared.onResumeEndedSession = nil
 		ParsecBackgroundManager.shared.onEndedInBackground = nil
+		ParsecBackgroundManager.shared.onRendererFallback = nil
 		ParsecBackgroundManager.shared.onNextFrame = nil
 		ParsecBackgroundManager.shared.glkViewController?.isPaused = true
 

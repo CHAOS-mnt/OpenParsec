@@ -82,8 +82,8 @@ class ParsecGLKViewController: ParsecPlayground {
 	}
 
 	func updateSize(width: CGFloat, height: CGFloat) {
-		glkView.frame.size.width = width
-		glkView.frame.size.height = height
+		glkView.bounds.size = CGSize(width: width, height: height)
+		glkView.center = CGPoint(x: width / 2, y: height / 2)
 	}
 
 }

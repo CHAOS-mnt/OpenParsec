@@ -126,6 +126,16 @@ struct SettingsView: View {
 										.padding(8)
 								}
 							}
+							CatTitle("Controller")
+							CatList {
+								CatItem("Legacy Gamepad Input") {
+									Toggle("", isOn: $settings.legacyGamepadInput)
+										.frame(width: 80)
+								}
+								Text("Off: the whole controller (sticks, triggers, buttons) is sent as one state, so analog sticks reach the host. Turn on only if buttons stop working with your host.")
+									.font(.footnote)
+									.padding(8)
+							}
 							CatTitle("Video")
 							CatList {
 								CatItem("Renderer") {
@@ -153,6 +163,14 @@ struct SettingsView: View {
 								CatItem("Constant Frame Rate") {
 									Toggle("", isOn: $settings.constantFps)
 										.frame(width: 80)
+								}
+								CatItem("Picture") {
+									MultiPicker(selection: $settings.videoScaling, options:
+									[
+										Choice("Fit", VideoScaling.fit),
+										Choice("Fill", VideoScaling.fill),
+										Choice("Stretch", VideoScaling.stretch)
+									])
 								}
 								CatItem("Codec") {
 									MultiPicker(selection: $settings.decoder, options:
@@ -190,6 +208,10 @@ struct SettingsView: View {
 								}
 								CatItem("Picture in Picture") {
 									Toggle("", isOn: $settings.enablePiP)
+										.frame(width: 80)
+								}
+								CatItem("Background Audio") {
+									Toggle("", isOn: $settings.backgroundAudio)
 										.frame(width: 80)
 								}
 								CatItem("Start Muted") {
