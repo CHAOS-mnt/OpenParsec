@@ -386,6 +386,7 @@ class ParsecViewController: UIViewController, UIScrollViewDelegate, ParsecTouchI
 		let scale = displayScale
 		guard size.width > 0, size.height > 0,
 			size.width != lastLaidOutWidth || size.height != lastLaidOutHeight || scale != lastDisplayScale else { return }
+		let widthChanged = size.width != lastLaidOutWidth
 		// Folding and window resizing can change the viewport while it is zoomed.
 		// Release input and reset the old transform before fitting the new bounds.
 		flushAllTouches()
@@ -400,9 +401,13 @@ class ParsecViewController: UIViewController, UIScrollViewDelegate, ParsecTouchI
 		updateRenderScale()
 		CParsec.setFrame(size.width, size.height, scale)
 		positionCursorOverlay()
-		clearToolbarModifiers(sendToHost: true)
-		keyboardAccessoriesView = nil
-		if keyboardVisible { reloadInputViews() }
+		// Rebuild the key bar only when the width changes (rotation, window resize). Reloading the
+		// keyboard on a height change moves the keyboard, which can change the height again: a loop.
+		if widthChanged {
+			clearToolbarModifiers(sendToHost: true)
+			keyboardAccessoriesView = nil
+			if keyboardVisible { reloadInputViews() }
+		}
 	}
 
 	override func viewDidAppear(_ animated: Bool) {

@@ -553,6 +553,9 @@ struct ParsecView: View {
 			disconnect(isBackgroundDisconnect: true)
 		}
 		.edgesIgnoringSafeArea(.all)
+		// The stream keeps its size under the keyboard (keyboardWillShow scrolls it instead). In iPhone
+		// landscape the button column does not fit above the keyboard, and keyboard avoidance grew the stream.
+		.ignoresSafeArea(.keyboard)
 		.overlay(SettingsView(visible: $showSettings))
 
 	}
