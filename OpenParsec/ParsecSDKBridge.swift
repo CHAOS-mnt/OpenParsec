@@ -1,16 +1,40 @@
 import ParsecSDK
 import MetalKit
 import UIKit
+import MetricKit
 import os
 
 let sdkLog = OSLog(subsystem: "com.aigch.OpenParsec", category: "sdk")
 let appLog = OSLog(subsystem: "com.aigch.OpenParsec", category: "app")
 
+final class DiagnosticReports: NSObject, MXMetricManagerSubscriber {
+	static let shared = DiagnosticReports()
+	private let folder = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("Diagnostics", isDirectory: true)
+
+	var files: [URL] {
+		((try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []).sorted { $0.lastPathComponent > $1.lastPathComponent }
+	}
+
+	func didReceive(_ payloads: [MXDiagnosticPayload]) {
+		try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+		let stamp = DateFormatter()
+		stamp.locale = Locale(identifier: "en_US_POSIX")
+		stamp.dateFormat = "yyyy-MM-dd HH.mm.ss"
+		for (i, payload) in payloads.enumerated() {
+			try? payload.jsonRepresentation().write(to: folder.appendingPathComponent("OpenParsec report \(stamp.string(from: payload.timeStampEnd)) \(i).json"))
+		}
+		for old in files.dropFirst(10) {
+			try? FileManager.default.removeItem(at: old)
+		}
+		appNote("[diag] \(payloads.count) crash or hang reports received")
+	}
+}
+
 final class ConnectionLog: ObservableObject {
 	static let shared = ConnectionLog()
 
 	private struct Entry {
-		var time: String
+		var at: Date
 		let text: String
 		var count: Int
 	}
@@ -18,7 +42,7 @@ final class ConnectionLog: ObservableObject {
 	@Published private(set) var lines: [String] = []
 	private var entries: [Entry] = []
 	private let lock = NSLock()
-	private var pending: [(time: String, text: String)] = []
+	private var pending: [(at: Date, text: String)] = []
 	private var flushScheduled = false
 	private let clock: DateFormatter = {
 		let f = DateFormatter()
@@ -27,9 +51,8 @@ final class ConnectionLog: ObservableObject {
 	}()
 
 	func add(_ text: String) {
-		let time = clock.string(from: Date())
 		lock.lock()
-		pending.append((time, text))
+		pending.append((Date(), text))
 		let schedule = !flushScheduled
 		flushScheduled = true
 		lock.unlock()
@@ -47,15 +70,23 @@ final class ConnectionLog: ObservableObject {
 		for item in fresh {
 			if let last = entries.indices.last, entries[last].text == item.text {
 				entries[last].count += 1
-				entries[last].time = item.time
+				entries[last].at = item.at
 			} else {
-				entries.append(Entry(time: item.time, text: item.text, count: 1))
+				entries.append(Entry(at: item.at, text: item.text, count: 1))
 			}
 		}
 		if entries.count > 200 {
 			entries.removeFirst(entries.count - 200)
 		}
-		lines = entries.map { "\($0.time) \($0.text)\($0.count > 1 ? " x\($0.count)" : "")" }
+		lines = entries.map { "\(clock.string(from: $0.at)) \($0.text)\($0.count > 1 ? " x\($0.count)" : "")" }
+	}
+
+	func export(header: String) -> String {
+		let stamp = DateFormatter()
+		stamp.locale = Locale(identifier: "en_US_POSIX")
+		stamp.dateFormat = "yyyy-MM-dd HH:mm:ss.SSS"
+		let body = entries.map { "[\(stamp.string(from: $0.at))] \($0.text)\($0.count > 1 ? " x\($0.count)" : "")" }
+		return ([header, ""] + body).joined(separator: "\n") + "\n"
 	}
 }
 
@@ -70,19 +101,25 @@ enum RendererType: Int {
 }
 
 enum DecoderPref: Int {
-    case h264
-    case h265
+    case h264 = 0
+    case h265 = 1
+}
+
+enum VideoScaling: Int {
+	case fit
+	case fill
+	case stretch
 }
 
 enum CursorMode: Int {
-    case touchpad
-    case direct
+    case touchpad = 0
+    case direct = 1
 }
 
 enum RightClickPosition: Int {
-	case firstFinger
-	case middle
-	case secondFinger
+	case firstFinger = 0
+	case middle = 1
+	case secondFinger = 2
 }
 
 enum MenuSwipeEdge: Int {
@@ -139,6 +176,8 @@ class ParsecSDKBridge: ParsecService {
 	// when we last told the host where to put the cursor
 	private var lastMoveSent: CFTimeInterval = 0
 	private var dimsSetAt: CFTimeInterval = 0
+	private var clientScale: Float = 1
+	private var pointerInside = false
 
 	init() {
 		os_log("%{public}@", log: sdkLog, "Parsec SDK Version: " + String(ParsecSDKBridge.PARSEC_VER))
@@ -185,6 +224,13 @@ class ParsecSDKBridge: ParsecService {
 	}
 
 	func connect(_ peerID: String) -> ParsecStatus {
+		var decoders = [ParsecDecoder](repeating: ParsecDecoder(), count: 8)
+		let count = Int(ParsecGetDecoders(&decoders, UInt32(decoders.count)))
+		let list = decoders.prefix(count).map { d -> String in
+			var d = d
+			return "\(d.index) \(String.fromBuffer(&d.name.0, length: 16).trimmingCharacters(in: CharacterSet(charactersIn: "\0")))\(d.h265 ? " h265" : "")"
+		}
+		appNote("[decoder] \(list.joined(separator: ", "))")
 
 		var parsecClientCfg = ParsecClientConfig()
 		parsecClientCfg.video.0.decoderIndex = 1
@@ -297,6 +343,8 @@ class ParsecSDKBridge: ParsecService {
 		let oldSize = CGSize(width: CGFloat(clientWidth), height: CGFloat(clientHeight))
 		clientWidth = Float(width)
 		clientHeight = Float(height)
+		clientScale = Float(scale)
+		pointerInside = false
 		guard hasFrame, oldSize.width > 0, oldSize.height > 0 else {
 			hasFrame = true
 			mouseInfo.mouseX = Int32(width / 2)
@@ -388,6 +436,7 @@ class ParsecSDKBridge: ParsecService {
 						DataManager.model.resolutionX = cfg.resolutionX
 						DataManager.model.resolutionY = cfg.resolutionY
 						DataManager.model.bitrate = cfg.encoderMaxBitrate
+						DataManager.model.encoderFPS = cfg.encoderFPS
 						DataManager.model.constantFps = cfg.fullFPS
 					}
 					if !self.didSetResolution {
@@ -406,7 +455,7 @@ class ParsecSDKBridge: ParsecService {
 				}
 
 			} catch {
-				print("error while parsing user data: \(error.localizedDescription)")
+				os_log("%{public}@", "error while parsing user data: \(error.localizedDescription)")
 			}
 		case 12:
 			do {
@@ -416,7 +465,7 @@ class ParsecSDKBridge: ParsecService {
 					DataManager.model.displayConfigs = config
 				}
 			} catch {
-				print("error while parsing user data: \(error.localizedDescription)")
+				os_log("%{public}@", "error while parsing user data: \(error.localizedDescription)")
 			}
 		default:
 			break
@@ -441,8 +490,9 @@ class ParsecSDKBridge: ParsecService {
 		let scale = min(clientWidth / hostWidth, clientHeight / hostHeight)
 		let atOrigin = abs(Float(event.cursor.positionX) - (clientWidth - hostWidth * scale) / 2) < 1 && abs(Float(event.cursor.positionY) - (clientHeight - hostHeight * scale) / 2) < 1
 		if didSetDimensions && !settling && !atOrigin && (prevHidden || prevRelative || !isEcho) && !event.cursor.relative && !event.cursor.hidden {
-			mouseInfo.mouseX = ParsecSDKBridge.clamp(Int32(clamping: event.cursor.positionX), minValue: 0, maxValue: Int32(clientWidth))
-			mouseInfo.mouseY = ParsecSDKBridge.clamp(Int32(clamping: event.cursor.positionY), minValue: 0, maxValue: Int32(clientHeight))
+			let shown = fromFitted(Float(event.cursor.positionX), Float(event.cursor.positionY))
+			mouseInfo.mouseX = ParsecSDKBridge.clamp(Int32(shown.x.rounded()), minValue: 0, maxValue: Int32(clientWidth))
+			mouseInfo.mouseY = ParsecSDKBridge.clamp(Int32(shown.y.rounded()), minValue: 0, maxValue: Int32(clientHeight))
 		}
 
 		if event.cursor.imageUpdate || !sawCursor {
@@ -481,6 +531,10 @@ class ParsecSDKBridge: ParsecService {
 		audio_mute(muted, _audioPtr)
 	}
 
+	func restartAudio() {
+		audio_clear(&_audio)
+	}
+
 	func applyConfig() {
 
 		var parsecClientCfg = ParsecClientConfig()
@@ -508,14 +562,18 @@ class ParsecSDKBridge: ParsecService {
 		sendMousePosition(x, y)
 
 		// Send the mouse button state
-		var buttonMessage = ParsecMessage()
-		buttonMessage.type = MESSAGE_MOUSE_BUTTON
-		buttonMessage.mouseButton.button = button
-		buttonMessage.mouseButton.pressed = pressed
-		ParsecClientSendMessage(_parsec, &buttonMessage)
+		sendMouseClickMessage(button, pressed)
 	}
 
 	func sendMouseClickMessage(_ button: ParsecMouseButton, _ pressed: Bool) {
+		if pressed && !pointerInside && !mouseInfo.mousePositionRelative {
+			let sdk = toFitted(Float(mouseInfo.mouseX), Float(mouseInfo.mouseY))
+			let x = Int32(sdk.x.rounded()), y = Int32(sdk.y.rounded())
+			let inside = pulledInside(x, y)
+			if abs(inside.x - x) <= 12 && abs(inside.y - y) <= 12 {
+				sendMotion(inside.x, inside.y)
+			}
+		}
 		var buttonMessage = ParsecMessage()
 		buttonMessage.type = MESSAGE_MOUSE_BUTTON
 		buttonMessage.mouseButton.button = button
@@ -535,15 +593,50 @@ class ParsecSDKBridge: ParsecService {
 		return min(max(value, minValue), maxValue)
 	}
 
+	private func toFitted(_ x: Float, _ y: Float) -> (x: Float, y: Float) {
+		guard SettingsHandler.videoScaling != .fit, hostWidth > 0, hostHeight > 0 else { return (x, y) }
+		let p = CursorPositionHelper.picture()
+		let fit = min(clientWidth / hostWidth, clientHeight / hostHeight)
+		return ((x - p.x) / p.sx * fit + (clientWidth - hostWidth * fit) / 2, (y - p.y) / p.sy * fit + (clientHeight - hostHeight * fit) / 2)
+	}
+
+	private func fromFitted(_ x: Float, _ y: Float) -> (x: Float, y: Float) {
+		guard SettingsHandler.videoScaling != .fit, hostWidth > 0, hostHeight > 0 else { return (x, y) }
+		let p = CursorPositionHelper.picture()
+		let fit = min(clientWidth / hostWidth, clientHeight / hostHeight)
+		return ((x - (clientWidth - hostWidth * fit) / 2) / fit * p.sx + p.x, (y - (clientHeight - hostHeight * fit) / 2) / fit * p.sy + p.y)
+	}
+
 	func sendMousePosition(_ x: Int32, _ y: Int32) {
-		lastMoveSent = CACurrentMediaTime()
 		mouseInfo.mouseX = ParsecSDKBridge.clamp(x, minValue: 0, maxValue: Int32(self.clientWidth))
 		mouseInfo.mouseY = ParsecSDKBridge.clamp(y, minValue: 0, maxValue: Int32(self.clientHeight))
+		let sdk = toFitted(Float(x), Float(y))
+		sendMotion(Int32(sdk.x.rounded()), Int32(sdk.y.rounded()))
+	}
+
+	private func sendMotion(_ x: Int32, _ y: Int32) {
+		lastMoveSent = CACurrentMediaTime()
+		let inside = pulledInside(x, y)
+		pointerInside = inside.x == x && inside.y == y
 		var motionMessage = ParsecMessage()
 		motionMessage.type = MESSAGE_MOUSE_MOTION
 		motionMessage.mouseMotion.x = x
 		motionMessage.mouseMotion.y = y
 		ParsecClientSendMessage(_parsec, &motionMessage)
+	}
+
+	private func pulledInside(_ x: Int32, _ y: Int32) -> (x: Int32, y: Int32) {
+		let width = (clientWidth.rounded(.down) * clientScale).rounded(.toNearestOrEven)
+		let height = (clientHeight.rounded(.down) * clientScale).rounded(.toNearestOrEven)
+		guard hasFrame, width > 0, height > 0, hostWidth > 0, hostHeight > 0 else { return (x, y) }
+		let fit = min(height / hostHeight, width / hostWidth)
+		func pull(_ value: Int32, _ size: Float, _ side: Float) -> Int32 {
+			let first = (side - size) * 0.5
+			let low = (first.rounded(.up) / clientScale).rounded(.up)
+			let high = (((first + size).rounded(.up) - 1) / clientScale).rounded(.down)
+			return ParsecSDKBridge.clamp(value, minValue: Int32(low), maxValue: Int32(high))
+		}
+		return (pull(x, fit * hostWidth, width), pull(y, fit * hostHeight, height))
 	}
 
 	func sendMouseRelativeMove(_ dx: Int32, _ dy: Int32) {
@@ -686,6 +779,20 @@ class ParsecSDKBridge: ParsecService {
 		ParsecClientSendMessage(_parsec, &pmsg)
 	}
 
+	func sendGameControllerStateMessage(controllerId: UInt32, buttons: UInt16, thumbLX: Int16, thumbLY: Int16, thumbRX: Int16, thumbRY: Int16, leftTrigger: UInt8, rightTrigger: UInt8) {
+		var pmsg = ParsecMessage()
+		pmsg.type = MESSAGE_GAMEPAD_STATE
+		pmsg.gamepadState.id = controllerId
+		pmsg.gamepadState.buttons = buttons
+		pmsg.gamepadState.thumbLX = thumbLX
+		pmsg.gamepadState.thumbLY = thumbLY
+		pmsg.gamepadState.thumbRX = thumbRX
+		pmsg.gamepadState.thumbRY = thumbRY
+		pmsg.gamepadState.leftTrigger = leftTrigger
+		pmsg.gamepadState.rightTrigger = rightTrigger
+		ParsecClientSendMessage(_parsec, &pmsg)
+	}
+
 	func sendGameControllerUnplugMessage(controllerId: UInt32) {
 	    var pmsg = ParsecMessage()
 		pmsg.type = MESSAGE_GAMEPAD_UNPLUG
@@ -741,6 +848,7 @@ class ParsecSDKBridge: ParsecService {
 		videoConfig.video[0].resolutionX = DataManager.model.resolutionX
 		videoConfig.video[0].resolutionY = DataManager.model.resolutionY
 		videoConfig.video[0].encoderMaxBitrate = DataManager.model.bitrate
+		videoConfig.video[0].encoderFPS = SettingsHandler.frameRate
 		videoConfig.video[0].fullFPS = DataManager.model.constantFps
 		videoConfig.video[0].output = DataManager.model.output
 		let encoder = JSONEncoder()

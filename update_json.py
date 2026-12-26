@@ -1,13 +1,15 @@
 import json
 import plistlib
+import zipfile
 import re
 import requests
 import os
-from datetime import datetime
+import subprocess
+from datetime import datetime, timezone
 
 def prepare_description(text):
     text = re.sub('<[^<]+?>', '', text) # Remove HTML tags
-    text = re.sub(r'#{1,6}\s?', '', text) # Remove markdown header tags
+    text = re.sub(r'(?m)^#{1,6}\s?', '', text) # Remove markdown header tags
     text = re.sub(r'\*{2}', '', text) # Remove all occurrences of two consecutive asterisks
     text = re.sub(r'(?<=\r|\n)-', '•', text) # Only replace - with • if it is preceded by \r or \n
     text = re.sub(r'`', '"', text) # Replace ` with "
@@ -130,7 +132,7 @@ def update_json_file_release(json_file, latest_release):
         print(f"Error writing to JSON file: {e}")
         raise
 
-def update_json_file_nightly(json_file, nightly_release):
+def update_json_file_nightly(json_file, nightly_release, repo_url):
     if isinstance(nightly_release, list) and nightly_release:
         nightly_release = next((item for item in nightly_release if item["tag_name"] == "nightly"), None)
     else:
@@ -152,17 +154,19 @@ def update_json_file_nightly(json_file, nightly_release):
     full_version = info_plist["CFBundleShortVersionString"]
     tag = nightly_release["tag_name"]
     version = re.search(r"(\d+\.\d+\.\d+)", full_version).group(1)
-    version_date = nightly_release["published_at"]
-    date_obj = datetime.strptime(version_date, "%Y-%m-%dT%H:%M:%SZ")
-    version_date = date_obj.strftime("%Y-%m-%d")
+    version_date = datetime.now(timezone.utc).strftime("%Y-%m-%d")
 
     nightly_link = os.environ.get("NIGHTLY_LINK", "")
     commit_sha = os.environ.get("commit_sha", "")[:7]
-    commit_msg = os.environ.get("commit_msg", "").strip()
+    raw_msg = subprocess.run(["git", "log", "-1", "--format=%B"], capture_output=True, text=True).stdout
+    lines = [line.strip() for line in raw_msg.splitlines() if line.strip()]
+    if len(lines) > 1 and lines[0].startswith("Merge pull request"):
+        lines = lines[1:]
+    commit_msg = lines[0] if lines else ""
     build_number = os.environ.get("BUILD_NUMBER", "")
 
     description = f"""\
-Nightly build from [{commit_sha}](https://github.com/hugeBlack/OpenParsec/commit/{commit_sha}):\
+Nightly build from [{commit_sha}](https://github.com/{repo_url}/commit/{commit_sha}):\
  {commit_msg}
 
 This is a nightly release [created automatically with GitHub Actions workflow]({nightly_link}).
@@ -178,6 +182,14 @@ This is a nightly release [created automatically with GitHub Actions workflow]({
             size = asset["size"]
             break
 
+    min_os = None
+    if os.path.exists("OpenParsec.ipa"):
+        size = os.path.getsize("OpenParsec.ipa")
+        with zipfile.ZipFile("OpenParsec.ipa") as ipa:
+            plist = next((n for n in ipa.namelist() if n.startswith("Payload/") and n.endswith(".app/Info.plist") and n.count("/") == 2), None)
+            if plist:
+                min_os = plistlib.loads(ipa.read(plist)).get("MinimumOSVersion")
+
     if download_url is None or size is None:
         print("Error: IPA file not found in release assets.")
         return
@@ -191,6 +203,8 @@ This is a nightly release [created automatically with GitHub Actions workflow]({
         "commit": commit_sha,
         "headline": commit_msg
     }
+    if min_os:
+        version_entry["minOSVersion"] = min_os
     if build_number:
         version_entry["buildVersion"] = build_number
         version_entry["buildNumber"] = build_number
@@ -227,7 +241,7 @@ def main():
         fetched_data_latest = fetch_latest_release(repo_url)
         if is_nightly:
             json_file = "altstore.json"
-            update_json_file_nightly(json_file, fetched_data_latest)
+            update_json_file_nightly(json_file, fetched_data_latest, repo_url)
         else:
             json_file = "apps.json"
             update_json_file_release(json_file, fetched_data_latest)

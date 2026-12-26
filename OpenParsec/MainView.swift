@@ -11,6 +11,8 @@ struct MainView: View {
 	@State var refreshTime: String = ""
 
 	@State var hosts: [IdentifiableHostInfo] = []
+	private static var lastHosts: [IdentifiableHostInfo] = []
+	private static var lastRefreshTime = ""
 
 	// Friend page vars
 	@State var friendCountStr: String = "0 friends"
@@ -282,7 +284,11 @@ struct MainView: View {
 							}
 						}
 						.padding()
+						.frame(maxWidth: .infinity)
 					}
+					.frame(maxWidth: .infinity, maxHeight: .infinity)
+					.background(Color("BackgroundGray"))
+					.contentShape(Rectangle())
 					.zIndex(page == .hosts ? 0 : -1)
 					.disabled(page != .hosts)
 					.opacity(page == .hosts ? 1 : 0)
@@ -453,6 +459,11 @@ struct MainView: View {
 
 	func initView() {
 		lastHostShown = ParsecBackgroundManager.shared.lastPeerId != nil ? ParsecBackgroundManager.shared.lastHostname : nil
+		if hosts.isEmpty && !MainView.lastHosts.isEmpty {
+			hosts = MainView.lastHosts
+			hostCountStr = hostCountText(hosts.count)
+			refreshTime = MainView.lastRefreshTime
+		}
 		refreshHosts()
 		refreshSelf()
 		refreshFriends()
@@ -550,17 +561,14 @@ struct MainView: View {
 								if lastHostShown != nil { lastHostShown = current.hostname }
 							}
 
-							var grammar: String = "hosts"
-							if hosts.count == 1 {
-								grammar = "host"
-							}
-
-							hostCountStr = "\(hosts.count) \(grammar)"
+							hostCountStr = hostCountText(hosts.count)
 
 							let formatter = DateFormatter()
 							formatter.dateStyle = .short
 							formatter.timeStyle = .short
 							refreshTime = "Last refreshed at \(formatter.string(from: Date()))"
+							MainView.lastHosts = hosts
+							MainView.lastRefreshTime = refreshTime
 						} else if statusCode == 403, let info: ErrorInfo = try? decoder.decode(ErrorInfo.self, from: data) { // 403 Forbidden
 							refreshError = "Couldn't refresh hosts: \(info.error)"
 						} else {
@@ -573,6 +581,10 @@ struct MainView: View {
 			}
 			task.resume()
 		}
+	}
+
+	func hostCountText(_ count: Int) -> String {
+		return "\(count) \(count == 1 ? "host" : "hosts")"
 	}
 
 	func refreshSelf() {
@@ -810,6 +822,8 @@ struct MainView: View {
 	}
 
 	func logout() {
+		MainView.lastHosts = []
+		MainView.lastRefreshTime = ""
 		removeFromKeychain(key: GLBDataModel.shared.SessionKeyChainKey)
 		NetworkHandler.clinfo = nil
 		ParsecBackgroundManager.shared.disableAutoReconnect()

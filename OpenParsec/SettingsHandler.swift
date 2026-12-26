@@ -11,21 +11,30 @@ final class SettingsStore: ObservableObject {
 			"resolution": ParsecResolution.client.rawValue,
 			"bitrate": 0,
 			"decoder": DecoderPref.h264.rawValue,
+			"videoScaling": VideoScaling.fit.rawValue,
 			"cursorMode": CursorMode.touchpad.rawValue,
+			"cursorMomentum": true,
+			"tapToDrag": false,
 			"cursorScale": 0.5,
 			"mouseSensitivity": 1.0,
 			"optionAsCommand": false,
+			"koreanKeyboard": false,
+			"koreanBacktick": false,
+			"capsEscapeFn": false,
 			"menuSwipeEdge": MenuSwipeEdge.off.rawValue,
 			"noOverlay": false,
 			"hideStatusBar": true,
 			"rightClickPosition": RightClickPosition.firstFinger.rawValue,
 			"reverseScrollDirection": false,
+			"legacyGamepadInput": false,
 			"scrollSensitivity": 1.5,
 			"preferredFramesPerSecond": 60,
 			"showKeyboardButton": true,
 			"alwaysShowStatus": false,
+			"showRenderStats": false,
 			"enablePiP": false,
 			"startMuted": false,
+			"backgroundAudio": false,
 			"clipboardSync": false,
 			"autoReconnectEnabled": true,
 			"errorPrompts": false,
@@ -67,9 +76,24 @@ final class SettingsStore: ObservableObject {
 		set { store(newValue.rawValue, "decoder") }
 	}
 
+	var videoScaling: VideoScaling {
+		get { VideoScaling(rawValue: defaults.integer(forKey: "videoScaling")) ?? .fit }
+		set { store(newValue.rawValue, "videoScaling") }
+	}
+
 	var cursorMode: CursorMode {
 		get { CursorMode(rawValue: defaults.integer(forKey: "cursorMode")) ?? .touchpad }
 		set { store(newValue.rawValue, "cursorMode") }
+	}
+
+	var cursorMomentum: Bool {
+		get { defaults.bool(forKey: "cursorMomentum") }
+		set { store(newValue, "cursorMomentum") }
+	}
+
+	var tapToDrag: Bool {
+		get { defaults.bool(forKey: "tapToDrag") }
+		set { store(newValue, "tapToDrag") }
 	}
 
 	var cursorScale: Double {
@@ -85,6 +109,21 @@ final class SettingsStore: ObservableObject {
 	var optionAsCommand: Bool {
 		get { defaults.bool(forKey: "optionAsCommand") }
 		set { store(newValue, "optionAsCommand") }
+	}
+
+	var koreanKeyboard: Bool {
+		get { defaults.bool(forKey: "koreanKeyboard") }
+		set { store(newValue, "koreanKeyboard") }
+	}
+
+	var koreanBacktick: Bool {
+		get { defaults.bool(forKey: "koreanBacktick") }
+		set { store(newValue, "koreanBacktick") }
+	}
+
+	var capsEscapeFn: Bool {
+		get { defaults.bool(forKey: "capsEscapeFn") }
+		set { store(newValue, "capsEscapeFn") }
 	}
 
 	var menuSwipeEdge: MenuSwipeEdge {
@@ -112,6 +151,11 @@ final class SettingsStore: ObservableObject {
 		set { store(newValue, "reverseScrollDirection") }
 	}
 
+	var legacyGamepadInput: Bool {
+		get { defaults.bool(forKey: "legacyGamepadInput") }
+		set { store(newValue, "legacyGamepadInput") }
+	}
+
 	var scrollSensitivity: Double {
 		get { defaults.double(forKey: "scrollSensitivity") }
 		set { store(newValue, "scrollSensitivity") }
@@ -132,6 +176,11 @@ final class SettingsStore: ObservableObject {
 		set { store(newValue, "alwaysShowStatus") }
 	}
 
+	var showRenderStats: Bool {
+		get { defaults.bool(forKey: "showRenderStats") }
+		set { store(newValue, "showRenderStats") }
+	}
+
 	var enablePiP: Bool {
 		get { defaults.bool(forKey: "enablePiP") }
 		set { store(newValue, "enablePiP") }
@@ -140,6 +189,11 @@ final class SettingsStore: ObservableObject {
 	var startMuted: Bool {
 		get { defaults.bool(forKey: "startMuted") }
 		set { store(newValue, "startMuted") }
+	}
+
+	var backgroundAudio: Bool {
+		get { defaults.bool(forKey: "backgroundAudio") }
+		set { store(newValue, "backgroundAudio") }
 	}
 
 	var clipboardSync: Bool {
@@ -183,21 +237,31 @@ struct SettingsHandler {
 	static var resolution: ParsecResolution { get { SettingsStore.shared.resolution } set { SettingsStore.shared.resolution = newValue } }
 	static var bitrate: Int { get { SettingsStore.shared.bitrate } set { SettingsStore.shared.bitrate = newValue } }
 	static var decoder: DecoderPref { get { SettingsStore.shared.decoder } set { SettingsStore.shared.decoder = newValue } }
+	static var videoScaling: VideoScaling { get { SettingsStore.shared.videoScaling } set { SettingsStore.shared.videoScaling = newValue } }
 	static var cursorMode: CursorMode { get { SettingsStore.shared.cursorMode } set { SettingsStore.shared.cursorMode = newValue } }
+	static var cursorMomentum: Bool { get { SettingsStore.shared.cursorMomentum } set { SettingsStore.shared.cursorMomentum = newValue } }
+	static var tapToDrag: Bool { get { SettingsStore.shared.tapToDrag } set { SettingsStore.shared.tapToDrag = newValue } }
 	static var cursorScale: Double { get { SettingsStore.shared.cursorScale } set { SettingsStore.shared.cursorScale = newValue } }
 	static var mouseSensitivity: Double { get { SettingsStore.shared.mouseSensitivity } set { SettingsStore.shared.mouseSensitivity = newValue } }
 	static var optionAsCommand: Bool { get { SettingsStore.shared.optionAsCommand } set { SettingsStore.shared.optionAsCommand = newValue } }
+	static var koreanKeyboard: Bool { get { SettingsStore.shared.koreanKeyboard } set { SettingsStore.shared.koreanKeyboard = newValue } }
+	static var koreanBacktick: Bool { get { SettingsStore.shared.koreanBacktick } set { SettingsStore.shared.koreanBacktick = newValue } }
+	static var capsEscapeFn: Bool { get { SettingsStore.shared.capsEscapeFn } set { SettingsStore.shared.capsEscapeFn = newValue } }
 	static var menuSwipeEdge: MenuSwipeEdge { get { SettingsStore.shared.menuSwipeEdge } set { SettingsStore.shared.menuSwipeEdge = newValue } }
 	static var noOverlay: Bool { get { SettingsStore.shared.noOverlay } set { SettingsStore.shared.noOverlay = newValue } }
 	static var hideStatusBar: Bool { get { SettingsStore.shared.hideStatusBar } set { SettingsStore.shared.hideStatusBar = newValue } }
 	static var rightClickPosition: RightClickPosition { get { SettingsStore.shared.rightClickPosition } set { SettingsStore.shared.rightClickPosition = newValue } }
 	static var reverseScrollDirection: Bool { get { SettingsStore.shared.reverseScrollDirection } set { SettingsStore.shared.reverseScrollDirection = newValue } }
+	static var legacyGamepadInput: Bool { get { SettingsStore.shared.legacyGamepadInput } set { SettingsStore.shared.legacyGamepadInput = newValue } }
 	static var scrollSensitivity: Double { get { SettingsStore.shared.scrollSensitivity } set { SettingsStore.shared.scrollSensitivity = newValue } }
 	static var preferredFramesPerSecond: Int { get { SettingsStore.shared.preferredFramesPerSecond } set { SettingsStore.shared.preferredFramesPerSecond = newValue } }
+	static var frameRate: Int { preferredFramesPerSecond == 0 ? UIScreen.main.maximumFramesPerSecond : preferredFramesPerSecond }
 	static var showKeyboardButton: Bool { get { SettingsStore.shared.showKeyboardButton } set { SettingsStore.shared.showKeyboardButton = newValue } }
 	static var alwaysShowStatus: Bool { get { SettingsStore.shared.alwaysShowStatus } set { SettingsStore.shared.alwaysShowStatus = newValue } }
+	static var showRenderStats: Bool { get { SettingsStore.shared.showRenderStats } set { SettingsStore.shared.showRenderStats = newValue } }
 	static var enablePiP: Bool { get { SettingsStore.shared.enablePiP } set { SettingsStore.shared.enablePiP = newValue } }
 	static var startMuted: Bool { get { SettingsStore.shared.startMuted } set { SettingsStore.shared.startMuted = newValue } }
+	static var backgroundAudio: Bool { get { SettingsStore.shared.backgroundAudio } set { SettingsStore.shared.backgroundAudio = newValue } }
 	static var clipboardSync: Bool { get { SettingsStore.shared.clipboardSync } set { SettingsStore.shared.clipboardSync = newValue } }
 	static var autoReconnect: Bool { get { SettingsStore.shared.autoReconnect } set { SettingsStore.shared.autoReconnect = newValue } }
 	static var errorPrompts: Bool { get { SettingsStore.shared.errorPrompts } set { SettingsStore.shared.errorPrompts = newValue } }

@@ -41,7 +41,7 @@ class ParsecGLKViewController: ParsecPlayground {
 	}
 
 	public func viewDidLoad() {
-		glkView = GLKView(frame: CGRect(x: 0, y: 0, width: UIScreen.main.bounds.width, height: UIScreen.main.bounds.height))
+		glkView = GLKView(frame: .zero)
 		glkRenderer = ParsecGLKRenderer(glkView, glkViewController, updateImage)
 		self.viewController?.view.addSubview(glkView)
 		setupGLKViewController()
@@ -82,8 +82,8 @@ class ParsecGLKViewController: ParsecPlayground {
 	}
 
 	func updateSize(width: CGFloat, height: CGFloat) {
-		glkView.frame.size.width = width
-		glkView.frame.size.height = height
+		glkView.bounds.size = CGSize(width: width, height: height)
+		glkView.center = CGPoint(x: width / 2, y: height / 2)
 	}
 
 }

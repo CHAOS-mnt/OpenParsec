@@ -70,6 +70,14 @@ struct SettingsView: View {
 										Choice("Second Finger", RightClickPosition.secondFinger)
 									])
 								}
+								CatItem("Cursor Momentum") {
+									Toggle("", isOn: $settings.cursorMomentum)
+										.frame(width: 80)
+								}
+								CatItem("Tap to Drag") {
+									Toggle("", isOn: $settings.tapToDrag)
+										.frame(width: 80)
+								}
 								CatSlider("Pointer Speed", value: $settings.mouseSensitivity, in: 0.1...4, step: 0.1)
 								CatSlider("Cursor Size", value: $settings.cursorScale, in: 0.1...4, step: 0.1)
 								CatSlider("Scroll Speed", value: $settings.scrollSensitivity, in: 0.5...5, step: 0.5)
@@ -92,6 +100,41 @@ struct SettingsView: View {
 									Toggle("", isOn: $settings.optionAsCommand)
 										.frame(width: 80)
 								}
+								CatItem("Windows Korean Keyboard") {
+									Toggle("", isOn: $settings.koreanKeyboard)
+										.frame(width: 80)
+								}
+								if settings.koreanKeyboard {
+									Text("Right Alt, 한/영, Shift+Space and Ctrl+Space toggle the host IME. Use Korean 101-key Type 1 on Windows. Overrides Option Key as Command during a stream.")
+										.font(.footnote)
+										.padding(8)
+									CatItem("Backtick (~) as 한/영") {
+										Toggle("", isOn: $settings.koreanBacktick)
+											.frame(width: 80)
+									}
+									Text("Enable only if your keyboard sends ~ for 한/영. This also remaps the real backtick key.")
+										.font(.footnote)
+										.padding(8)
+								}
+								CatItem("Caps Lock as Esc / Fn (Experimental)") {
+									Toggle("", isOn: $settings.capsEscapeFn)
+										.frame(width: 80)
+								}
+								if settings.capsEscapeFn {
+									Text("Tap Caps Lock for Esc. Hold Caps Lock with 1–9, 0, − or = for F1–F12. Other modifiers still work, e.g. Shift+Caps Lock+5 for Shift+F5. Replaces normal Caps Lock and overrides Option Key as Command during a stream. Turn off iPad's Caps Lock language switching if it intercepts the key.")
+										.font(.footnote)
+										.padding(8)
+								}
+							}
+							CatTitle("Controller")
+							CatList {
+								CatItem("Legacy Gamepad Input") {
+									Toggle("", isOn: $settings.legacyGamepadInput)
+										.frame(width: 80)
+								}
+								Text("Off: the whole controller (sticks, triggers, buttons) is sent as one state, so analog sticks reach the host. Turn on only if buttons stop working with your host.")
+									.font(.footnote)
+									.padding(8)
 							}
 							CatTitle("Video")
 							CatList {
@@ -121,6 +164,14 @@ struct SettingsView: View {
 									Toggle("", isOn: $settings.constantFps)
 										.frame(width: 80)
 								}
+								CatItem("Picture") {
+									MultiPicker(selection: $settings.videoScaling, options:
+									[
+										Choice("Fit", VideoScaling.fit),
+										Choice("Fill", VideoScaling.fill),
+										Choice("Stretch", VideoScaling.stretch)
+									])
+								}
 								CatItem("Codec") {
 									MultiPicker(selection: $settings.decoder, options:
 									[
@@ -133,6 +184,10 @@ struct SettingsView: View {
 							CatList {
 								CatItem("Show Stream Stats") {
 									Toggle("", isOn: $settings.alwaysShowStatus)
+										.frame(width: 80)
+								}
+								CatItem("Show Render Stats") {
+									Toggle("", isOn: $settings.showRenderStats)
 										.frame(width: 80)
 								}
 								CatItem("Show Menu Button") {
@@ -153,6 +208,10 @@ struct SettingsView: View {
 								}
 								CatItem("Picture in Picture") {
 									Toggle("", isOn: $settings.enablePiP)
+										.frame(width: 80)
+								}
+								CatItem("Background Audio") {
+									Toggle("", isOn: $settings.backgroundAudio)
 										.frame(width: 80)
 								}
 								CatItem("Start Muted") {
@@ -180,6 +239,12 @@ struct SettingsView: View {
 									Toggle("", isOn: $settings.showConnectionLog)
 										.frame(width: 80)
 								}
+								CatItem("Connection Log") {
+									Button(action: shareConnectionLog) {
+										Text("Share")
+											.foregroundColor(Color("AccentColor"))
+									}
+								}
 							}
 							Text(getVersionInfo())
 								.multilineTextAlignment(.center)
@@ -203,6 +268,27 @@ struct SettingsView: View {
 		withAnimation(.easeInOut(duration: 0.24)) {
 			visible = false
 		}
+	}
+
+	func shareConnectionLog() {
+		let stamp = DateFormatter()
+		stamp.locale = Locale(identifier: "en_US_POSIX")
+		stamp.dateFormat = "yyyy-MM-dd HH:mm:ss xxx"
+		let name = DateFormatter()
+		name.locale = Locale(identifier: "en_US_POSIX")
+		name.dateFormat = "yyyy-MM-dd-HHmmss"
+		let device = UIDevice.current
+		let reports = DiagnosticReports.shared.files
+		let header = "OpenParsec \(getVersionInfo()), \(device.model) on \(device.systemName) \(device.systemVersion), \(stamp.string(from: Date()))" + (reports.isEmpty ? "" : ", \(reports.count) crash or hang reports attached")
+		let url = FileManager.default.temporaryDirectory.appendingPathComponent("OpenParsec-\(name.string(from: Date())).log")
+		guard (try? ConnectionLog.shared.export(header: header).write(to: url, atomically: true, encoding: .utf8)) != nil,
+			  var top = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).flatMap({ $0.windows }).first(where: { $0.isKeyWindow })?.rootViewController else { return }
+		while let presented = top.presentedViewController { top = presented }
+		let sheet = UIActivityViewController(activityItems: [url] + reports, applicationActivities: nil)
+		sheet.popoverPresentationController?.sourceView = top.view
+		sheet.popoverPresentationController?.sourceRect = CGRect(x: top.view.bounds.midX, y: top.view.bounds.midY, width: 0, height: 0)
+		sheet.popoverPresentationController?.permittedArrowDirections = []
+		top.present(sheet, animated: true)
 	}
 
 	func getVersionInfo() -> String {

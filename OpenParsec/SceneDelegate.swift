@@ -5,7 +5,7 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 	var window: UIWindow?
 
 	func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options connectionOptions: UIScene.ConnectionOptions) {
-		if connectionOptions.shortcutItem?.type == ParsecBackgroundManager.reconnectShortcut {
+		if connectionOptions.shortcutItem?.type == ParsecBackgroundManager.reconnectShortcut || connectionOptions.userActivities.contains(where: { $0.activityType == ParsecBackgroundManager.reconnectActivity }) {
 			ParsecBackgroundManager.shared.reconnectPending = true
 		}
 		ParsecBackgroundManager.shared.updateShortcut()
@@ -14,6 +14,8 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 		if let windowScene = scene as? UIWindowScene {
 		    let window = UIWindow(windowScene: windowScene)
 		    window.rootViewController = UIHostingController(rootView: contentView)
+		    window.overrideUserInterfaceStyle = appScheme == .dark ? .dark : .light
+		    window.tintColor = UIColor(named: "AccentColor")
 		    self.window = window
 		    window.makeKeyAndVisible()
 		}
@@ -26,6 +28,11 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 		}
 		reconnect()
 		completionHandler(true)
+	}
+
+	func scene(_ scene: UIScene, continue userActivity: NSUserActivity) {
+		guard userActivity.activityType == ParsecBackgroundManager.reconnectActivity, !ParsecBackgroundManager.shared.hasActiveConnection, !ParsecBackgroundManager.shared.isMarkedForReconnect, let reconnect = ParsecBackgroundManager.shared.onShortcutReconnect else { return }
+		reconnect()
 	}
 
 	func sceneDidDisconnect(_ scene: UIScene) {
@@ -91,11 +98,7 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 		}
 
 		if !pipAttempted && ParsecBackgroundManager.shared.hasActiveConnection {
-			ParsecBackgroundManager.shared.glkViewController?.isPaused = true
-			CParsec.sendReleaseMessage()
-			CParsec.pause()
-			ParsecBackgroundManager.shared.isPaused = true
-			ParsecBackgroundManager.shared.holdSessionInBackground()
+			ParsecBackgroundManager.shared.pauseInBackground(hold: true)
 		}
 
 		if ParsecBackgroundManager.shared.hasActiveConnection {
