@@ -256,7 +256,7 @@ struct ParsecStatusBar: View {
 				// SDK forgets stream dims on reconnect, re-send them so the frame fills not corners
 				if let vc = parsecViewController {
 					let viewport = vc.streamViewportFrame(in: vc.view.bounds)
-					CParsec.setFrame(viewport.width, viewport.height, vc.traitCollection.displayScale)
+					CParsec.setFrame(viewport.width, viewport.height, UIScreen.main.scale)
 				}
 			}
 			if CParsec.runningRenderer != .metal || CACurrentMediaTime() - liveSince! > 6 {
@@ -763,7 +763,7 @@ struct ParsecView: View {
 		DataManager.model.constantFps = SettingsHandler.constantFps
 
 		let screenSize = parsecViewController.streamViewportFrame(in: parsecViewController.view.bounds).size
-		let scaleFactor = parsecViewController.traitCollection.displayScale
+		let scaleFactor = UIScreen.main.nativeScale
 		ParsecResolution.updateClientResolution(width: Int(screenSize.width * scaleFactor), height: Int(screenSize.height * scaleFactor))
 
 		ParsecView.getHostUserData()

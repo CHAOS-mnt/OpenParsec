@@ -109,8 +109,7 @@ class ParsecViewController: UIViewController, UIScrollViewDelegate, ParsecTouchI
 	var lastDisplayScale: CGFloat = 0
 	var displayScale: CGFloat { max(1, view.window?.screen.nativeScale ?? view.traitCollection.displayScale) }
 	private var lastViewportFrame: CGRect = .null
-	private var isHingePartiallyOpen = false
-	private let resolutionUpdate = ViewportResolutionUpdate()
+	private var streamAboveFold = false
 	private var keyboardFrameInScreen: CGRect?
 
 	override var prefersPointerLocked: Bool {
@@ -239,23 +238,12 @@ class ParsecViewController: UIViewController, UIScrollViewDelegate, ParsecTouchI
 	}
 
 	override func viewDidLoad() {
-		#if compiler(>=6.4)
-		if #available(iOS 27.1, *) {
-			view.addInteraction(UIHingeInteraction { [weak self] _, update in
-				self?.isHingePartiallyOpen = update.hinge?.status == .partiallyOpen
-				// Geometry may settle after the posture notification, including updates
-				// which keep the same hinge status.
-				DispatchQueue.main.async { [weak self] in self?.view.setNeedsLayout() }
-			})
-		}
-		#endif
-
 		// ScrollView Setup
 		scrollView = UIScrollView(frame: view.bounds)
 		scrollView.delegate = self
 		scrollView.minimumZoomScale = 1.0
 		scrollView.maximumZoomScale = 5.0
-		scrollView.autoresizingMask = []
+		scrollView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
 		// The scroll view is a programmatically-driven zoom/pan container only. Every touch is
 		// owned by touchOverlay (created below); the scroll view's own gestures are disabled so
 		// they can never race with or swallow our cursor / pinch / scroll handling.
@@ -303,7 +291,7 @@ class ParsecViewController: UIViewController, UIScrollViewDelegate, ParsecTouchI
 		touchOverlay = TouchOverlayView(frame: view.bounds)
 		touchOverlay.backgroundColor = .clear
 		touchOverlay.isMultipleTouchEnabled = true
-		touchOverlay.autoresizingMask = []
+		touchOverlay.autoresizingMask = [.flexibleWidth, .flexibleHeight]
 		touchOverlay.inputDelegate = self
 		view.addSubview(touchOverlay)
 
@@ -364,7 +352,7 @@ class ParsecViewController: UIViewController, UIScrollViewDelegate, ParsecTouchI
 		NotificationCenter.default.addObserver(
 			self,
 			selector: #selector(keyboardWillShow),
-			name: UIResponder.keyboardWillChangeFrameNotification,
+			name: UIResponder.keyboardWillShowNotification,
 			object: nil
 		)
 		NotificationCenter.default.addObserver(
@@ -423,13 +411,16 @@ class ParsecViewController: UIViewController, UIScrollViewDelegate, ParsecTouchI
 		scrollView.contentSize = size
 		updateRenderScale()
 		CParsec.setFrame(size.width, size.height, scale)
-		cursorContentPos = clampToContent(cursorContentPos)
-		positionCursorOverlay()
-		if let keyboardFrameInScreen = keyboardFrameInScreen, keyboardVisible {
-			keyboardWillShow(notification: NSNotification(name: UIResponder.keyboardWillChangeFrameNotification,
-				object: nil, userInfo: [UIResponder.keyboardFrameEndUserInfoKey: NSValue(cgRect: keyboardFrameInScreen)]))
+		let aboveFold = frame != view.bounds
+		if aboveFold || streamAboveFold {
+			cursorContentPos = clampToContent(cursorContentPos)
+			if let keyboardFrameInScreen = keyboardFrameInScreen, keyboardVisible {
+				keyboardWillShow(notification: NSNotification(name: UIResponder.keyboardWillShowNotification,
+					object: nil, userInfo: [UIResponder.keyboardFrameEndUserInfoKey: NSValue(cgRect: keyboardFrameInScreen)]))
+			}
 		}
-		scheduleClientResolution(for: size, scale: scale)
+		streamAboveFold = aboveFold
+		positionCursorOverlay()
 		guard widthChanged else { return }
 		clearToolbarModifiers(sendToHost: true)
 		keyboardAccessoriesView = nil
@@ -440,25 +431,10 @@ class ParsecViewController: UIViewController, UIScrollViewDelegate, ParsecTouchI
 		#if compiler(>=6.4)
 		if #available(iOS 27.1, *) {
 			let folds = view.reservedRegions(kind: .division).filter { $0.isActive }.map { $0.frame }
-			return StreamViewport.frame(in: bounds, partiallyOpen: isHingePartiallyOpen, folds: folds)
+			return StreamViewport.frame(in: bounds, folds: folds)
 		}
 		#endif
 		return bounds
-	}
-
-	private func scheduleClientResolution(for size: CGSize, scale: CGFloat) {
-		resolutionUpdate.cancel()
-		guard let pixels = StreamViewport.pixelSize(size, scale: scale) else { return }
-		ParsecResolution.updateClientResolution(width: Int(pixels.width), height: Int(pixels.height))
-		resolutionUpdate.schedule { [weak self] in
-			guard let self = self, self.view.window != nil, UIApplication.shared.applicationState == .active,
-				  SettingsHandler.resolution == .client,
-				  ParsecBackgroundManager.shared.hasActiveConnection,
-				  StreamViewport.needsResolutionUpdate(pixels, current: CGSize(width: DataManager.model.resolutionX, height: DataManager.model.resolutionY)) else { return }
-			DataManager.model.resolutionX = Int(pixels.width)
-			DataManager.model.resolutionY = Int(pixels.height)
-			CParsec.updateHostVideoConfig()
-		}
 	}
 
 	override func viewDidAppear(_ animated: Bool) {
@@ -483,7 +459,6 @@ class ParsecViewController: UIViewController, UIScrollViewDelegate, ParsecTouchI
 
 	override func viewWillDisappear(_ animated: Bool) {
 		super.viewWillDisappear(animated)
-		resolutionUpdate.cancel()
 		UIApplication.shared.isIdleTimerDisabled = false
 		stopHardwareKeyboard()
 		flushAllTouches()
@@ -492,7 +467,7 @@ class ParsecViewController: UIViewController, UIScrollViewDelegate, ParsecTouchI
 			parent.setChildForHomeIndicatorAutoHidden(nil)
 			parent.setChildViewControllerForPointerLock(nil)
 		}
-		NotificationCenter.default.removeObserver(self, name: UIResponder.keyboardWillChangeFrameNotification, object: nil)
+		NotificationCenter.default.removeObserver(self, name: UIResponder.keyboardWillShowNotification, object: nil)
 		NotificationCenter.default.removeObserver(self, name: UIResponder.keyboardWillHideNotification, object: nil)
 		NotificationCenter.default.removeObserver(self, name: UIApplication.willResignActiveNotification, object: nil)
 		NotificationCenter.default.removeObserver(self, name: UIPointerLockState.didChangeNotification, object: nil)
@@ -987,7 +962,6 @@ extension ParsecViewController: UIGestureRecognizerDelegate {
 	}
 
 	@objc private func appWillResignActive() {
-		resolutionUpdate.cancel()
 		flushAllTouches()
 		// Hardware key-ups are dropped while inactive, so release routed keys now.
 		if usesKeyRouter { resetKeyState() }
@@ -1318,8 +1292,8 @@ extension ParsecViewController: UIGestureRecognizerDelegate {
 		let pic = CursorPositionHelper.picture()
 		let left = max(CGFloat(pic.x), 0)
 		let top = max(CGFloat(pic.y), 0)
-		let right = min((CGFloat(pic.x) + CGFloat(CParsec.hostWidth * pic.sx)).rounded(.up), view.bounds.width)
-		let bottom = min((CGFloat(pic.y) + CGFloat(CParsec.hostHeight * pic.sy)).rounded(.up), view.bounds.height)
+		let right = min((CGFloat(pic.x) + CGFloat(CParsec.hostWidth * pic.sx)).rounded(.up), contentView.bounds.width)
+		let bottom = min((CGFloat(pic.y) + CGFloat(CParsec.hostHeight * pic.sy)).rounded(.up), contentView.bounds.height)
 		let reach = 12 / max(scrollView.zoomScale, 1)
 		var q = p
 		if q.x < left + reach && (d?.x ?? -1) < 0 { q.x = left } else if q.x > right - reach && (d?.x ?? 1) > 0 { q.x = right }
@@ -1344,7 +1318,7 @@ extension ParsecViewController: UIGestureRecognizerDelegate {
 	}
 
 	@objc func handleSingleFingerTap(_ gestureRecognizer: UITapGestureRecognizer) {
-		guard scrollView.frame.contains(gestureRecognizer.location(in: view)) else { return }
+		if streamAboveFold && !scrollView.frame.contains(gestureRecognizer.location(in: view)) { return }
 		// Only click if the finger stayed put; a moved finger was a cursor nudge, not a tap.
 		if cursorDidMoveThisTouch || suppressSingleFingerTap || clickHoldActive { return }
 		if SettingsHandler.cursorMode == .direct { return }
@@ -1356,7 +1330,7 @@ extension ParsecViewController: UIGestureRecognizerDelegate {
 	}
 
 	@objc func handleTwoFingerTap(_ gestureRecognizer: UITapGestureRecognizer) {
-		guard scrollView.frame.contains(gestureRecognizer.location(in: view)) else { return }
+		if streamAboveFold && !scrollView.frame.contains(gestureRecognizer.location(in: view)) { return }
 		// A two-finger TAP is a right click; if the fingers moved (pinch/scroll) it wasn't a tap.
 		if twoFingerDidMove { return }
 		// dont leak a right-click to the host while backgrounding (app switch) or after a disconnect
@@ -1387,7 +1361,6 @@ extension ParsecViewController: UIGestureRecognizerDelegate {
 		}
 		switch gestureRecognizer.state {
 		case .began:
-			guard scrollView.frame.contains(gestureRecognizer.location(in: view)) else { return }
 			// Click-and-hold (file drag): hold the left button; the overlay keeps moving the cursor.
 			guard activeTouches.count == 1, !twoFingerResidual else { return }
 			beginClickHold()
