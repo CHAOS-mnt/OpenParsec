@@ -175,6 +175,14 @@ struct MultiPicker<SelectionValue: Hashable>: View {
 	}
 
 	var body: some View {
+		#if compiler(>=6.4)
+		Picker("", selection: selection) {
+			ForEach(options.indices, id: \.self) { i in
+				Text(options[i].label).tag(options[i].value)
+			}
+		}
+		.pickerStyle(.menu)
+		#else
 		if #available(iOS 15, *) {
 			Picker("", selection: selection) {
 				ForEach(options.indices, id: \.self) { i in
@@ -206,6 +214,7 @@ struct MultiPicker<SelectionValue: Hashable>: View {
 				}
 			}
 		}
+		#endif
 	}
 
 	func genActionSheet() -> ActionSheet {

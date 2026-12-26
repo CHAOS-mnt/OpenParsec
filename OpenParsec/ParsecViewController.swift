@@ -224,6 +224,9 @@ class ParsecViewController: UIViewController, UIScrollViewDelegate, ParsecTouchI
 			}
 		} else {
 			u?.isHidden = true
+			if !isDragging && !clickHoldActive && !cursorMomentumActive {
+				cursorContentPos = CGPoint(x: CGFloat(currentMouseX), y: CGFloat(currentMouseY))
+			}
 		}
 	}
 
@@ -396,6 +399,7 @@ class ParsecViewController: UIViewController, UIScrollViewDelegate, ParsecTouchI
 		flushAllTouches()
 		scrollView.setZoomScale(1, animated: false)
 		scrollView.contentOffset = .zero
+		let widthChanged = size.width != lastLaidOutWidth
 		lastLaidOutWidth = size.width
 		lastLaidOutHeight = size.height
 		lastDisplayScale = scale
@@ -405,6 +409,7 @@ class ParsecViewController: UIViewController, UIScrollViewDelegate, ParsecTouchI
 		updateRenderScale()
 		CParsec.setFrame(size.width, size.height, scale)
 		positionCursorOverlay()
+		guard widthChanged else { return }
 		clearToolbarModifiers(sendToHost: true)
 		keyboardAccessoriesView = nil
 		if keyboardVisible { reloadInputViews() }
@@ -970,7 +975,7 @@ extension ParsecViewController: UIGestureRecognizerDelegate {
 		lastTapTime = nil
 		if SettingsHandler.cursorMode == .direct {
 			if let t = activeTouches.first {
-				cursorContentPos = edgeAssisted(clampToContent(contentView.convert(t.location(in: view), from: view)), moving: nil)
+				cursorContentPos = clampToContent(contentView.convert(t.location(in: view), from: view))
 				CParsec.sendMousePosition(Int32(cursorContentPos.x), Int32(cursorContentPos.y))
 				positionCursorOverlay()
 			}
@@ -1033,7 +1038,10 @@ extension ParsecViewController: UIGestureRecognizerDelegate {
 		}
 
 		if SettingsHandler.cursorMode == .direct {
-			cursorContentPos = edgeAssisted(clampToContent(contentView.convert(loc, from: view)), moving: nil)
+			cursorContentPos = clampToContent(contentView.convert(loc, from: view))
+			if cursorDidMoveThisTouch {
+				cursorContentPos = edgeAssisted(cursorContentPos, moving: nil)
+			}
 		} else {
 			// Relative finger movement, predicted locally; sensitivity scales down with zoom so the
 			// cursor tracks the visible finger.

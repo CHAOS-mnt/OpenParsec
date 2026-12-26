@@ -560,6 +560,9 @@ struct ParsecView: View {
 				if muted { CParsec.pause(video: false, audio: true) }
 			}
 		}
+		.onChange(of: isReconnecting || waitingForNetwork || showDCAlert) { interrupted in
+			if interrupted { parsecViewController.setKeyboardVisible(false) }
+		}
 		.onAppear(perform: post)
 		.onReceive(NotificationCenter.default.publisher(for: NSNotification.Name("ParsecBackgroundDisconnect"))) { _ in
 			if #available(iOS 15.0, *) {
@@ -943,6 +946,7 @@ struct ParsecView: View {
 
 	func disconnect(isBackgroundDisconnect: Bool = false) {
 		appNote(isBackgroundDisconnect ? "[stream] disconnect in the background" : "[stream] disconnect")
+		parsecViewController.setKeyboardVisible(false)
 		if !isBackgroundDisconnect {
 			ParsecBackgroundManager.shared.endSession()
 		}

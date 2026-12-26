@@ -178,6 +178,8 @@ class ParsecSDKBridge: ParsecService {
 	// when we last told the host where to put the cursor
 	private var lastMoveSent: CFTimeInterval = 0
 	private var dimsSetAt: CFTimeInterval = 0
+	private var clientScale: Float = 1
+	private var pointerInside = false
 
 	init() {
 		os_log("%{public}@", log: sdkLog, "Parsec SDK Version: " + String(ParsecSDKBridge.PARSEC_VER))
@@ -343,6 +345,8 @@ class ParsecSDKBridge: ParsecService {
 		let oldSize = CGSize(width: CGFloat(clientWidth), height: CGFloat(clientHeight))
 		clientWidth = Float(width)
 		clientHeight = Float(height)
+		clientScale = Float(scale)
+		pointerInside = false
 		guard hasFrame, oldSize.width > 0, oldSize.height > 0 else {
 			hasFrame = true
 			mouseInfo.mouseX = Int32(width / 2)
@@ -560,14 +564,18 @@ class ParsecSDKBridge: ParsecService {
 		sendMousePosition(x, y)
 
 		// Send the mouse button state
-		var buttonMessage = ParsecMessage()
-		buttonMessage.type = MESSAGE_MOUSE_BUTTON
-		buttonMessage.mouseButton.button = button
-		buttonMessage.mouseButton.pressed = pressed
-		ParsecClientSendMessage(_parsec, &buttonMessage)
+		sendMouseClickMessage(button, pressed)
 	}
 
 	func sendMouseClickMessage(_ button: ParsecMouseButton, _ pressed: Bool) {
+		if pressed && !pointerInside && !mouseInfo.mousePositionRelative {
+			let sdk = toFitted(Float(mouseInfo.mouseX), Float(mouseInfo.mouseY))
+			let x = Int32(sdk.x.rounded()), y = Int32(sdk.y.rounded())
+			let inside = pulledInside(x, y)
+			if abs(inside.x - x) <= 12 && abs(inside.y - y) <= 12 {
+				sendMotion(inside.x, inside.y)
+			}
+		}
 		var buttonMessage = ParsecMessage()
 		buttonMessage.type = MESSAGE_MOUSE_BUTTON
 		buttonMessage.mouseButton.button = button
@@ -602,15 +610,35 @@ class ParsecSDKBridge: ParsecService {
 	}
 
 	func sendMousePosition(_ x: Int32, _ y: Int32) {
-		lastMoveSent = CACurrentMediaTime()
 		mouseInfo.mouseX = ParsecSDKBridge.clamp(x, minValue: 0, maxValue: Int32(self.clientWidth))
 		mouseInfo.mouseY = ParsecSDKBridge.clamp(y, minValue: 0, maxValue: Int32(self.clientHeight))
+		let sdk = toFitted(Float(x), Float(y))
+		sendMotion(Int32(sdk.x.rounded()), Int32(sdk.y.rounded()))
+	}
+
+	private func sendMotion(_ x: Int32, _ y: Int32) {
+		lastMoveSent = CACurrentMediaTime()
+		let inside = pulledInside(x, y)
+		pointerInside = inside.x == x && inside.y == y
 		var motionMessage = ParsecMessage()
 		motionMessage.type = MESSAGE_MOUSE_MOTION
-		let sdk = toFitted(Float(x), Float(y))
-		motionMessage.mouseMotion.x = Int32(sdk.x.rounded())
-		motionMessage.mouseMotion.y = Int32(sdk.y.rounded())
+		motionMessage.mouseMotion.x = x
+		motionMessage.mouseMotion.y = y
 		ParsecClientSendMessage(_parsec, &motionMessage)
+	}
+
+	private func pulledInside(_ x: Int32, _ y: Int32) -> (x: Int32, y: Int32) {
+		let width = (clientWidth.rounded(.down) * clientScale).rounded(.toNearestOrEven)
+		let height = (clientHeight.rounded(.down) * clientScale).rounded(.toNearestOrEven)
+		guard hasFrame, width > 0, height > 0, hostWidth > 0, hostHeight > 0 else { return (x, y) }
+		let fit = min(height / hostHeight, width / hostWidth)
+		func pull(_ value: Int32, _ size: Float, _ side: Float) -> Int32 {
+			let first = (side - size) * 0.5
+			let low = (first.rounded(.up) / clientScale).rounded(.up)
+			let high = (((first + size).rounded(.up) - 1) / clientScale).rounded(.down)
+			return ParsecSDKBridge.clamp(value, minValue: Int32(low), maxValue: Int32(high))
+		}
+		return (pull(x, fit * hostWidth, width), pull(y, fit * hostHeight, height))
 	}
 
 	func sendMouseRelativeMove(_ dx: Int32, _ dy: Int32) {
