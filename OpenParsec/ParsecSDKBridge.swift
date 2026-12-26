@@ -92,9 +92,8 @@ final class ConnectionLog: ObservableObject {
 
 func appNote(_ key: String, _ arguments: CVarArg...) {
 	let diagnostic = String(format: key, locale: Locale(identifier: "en_US_POSIX"), arguments: arguments)
-	let translated = String(format: NSLocalizedString(key, comment: ""), locale: Locale.current, arguments: arguments)
 	os_log("%{public}@", log: appLog, diagnostic)
-	ConnectionLog.shared.add(translated)
+	ConnectionLog.shared.add(diagnostic)
 }
 
 enum RendererType: Int {
