@@ -323,7 +323,7 @@ struct ParsecView: View {
 	@State var hint: String?
 	@State var showMenu: Bool = false
 	@State var menuRowsHeight: CGFloat = 0
-	@ScaledMetric var menuWidth: CGFloat = 230
+	@ScaledMetric var menuWidth: CGFloat = 298
 	@AppStorage("menuSwipeHintShown") var menuSwipeHintShown: Bool = false
 
 	@State var showKeyboard: Bool = false
@@ -577,21 +577,33 @@ struct ParsecView: View {
 
 	}
 
+	private func sessionRow(_ title: LocalizedStringKey, _ icon: String, _ value: String? = nil, picker: Bool = false) -> some View {
+		HStack(spacing: 10) {
+			Image(systemName: icon).frame(width: 22).foregroundColor(.streamAccent)
+			Text(title).foregroundColor(.white).multilineTextAlignment(.leading)
+			Spacer(minLength: 2)
+			if let value {
+				Text(value).font(.footnote.bold()).monospacedDigit()
+					.foregroundColor(value == localizedString("OFF") ? .white.opacity(0.65) : .streamAccent)
+			}
+			if picker { Image(systemName: "chevron.up.chevron.down").font(.caption).foregroundColor(.gray) }
+		}
+		.font(.subheadline.weight(.medium))
+		.padding(.horizontal, 12)
+		.frame(maxWidth: .infinity, minHeight: 44)
+		.background(Color.streamSurface, in: RoundedRectangle(cornerRadius: 11))
+		.contentShape(Rectangle())
+	}
+
 	var menuPanel: some View {
 		VStack(spacing: 3) {
 			ScrollView {
 				VStack(spacing: 3) {
 					Button(action: disableOverlay) {
-						Text("Hide Buttons")
-							.padding(8)
-							.frame(maxWidth: .infinity)
-							.multilineTextAlignment(.center)
+						sessionRow("Hide Buttons", "eye.slash")
 					}
 					Button(action: toggleMute) {
-						Text(muted ? "Sound: OFF" : "Sound: ON")
-							.padding(8)
-							.frame(maxWidth: .infinity)
-							.multilineTextAlignment(.center)
+						sessionRow("Sound", muted ? "speaker.slash" : "speaker.wave.2", localizedString(muted ? "OFF" : "ON"))
 					}
 					Menu {
 						ForEach(resolutions, id: \.self) { resolution in
@@ -606,10 +618,7 @@ struct ParsecView: View {
 							}
 						}
 					} label: {
-						Text("Resolution")
-							.padding(8)
-							.frame(maxWidth: .infinity)
-							.multilineTextAlignment(.center)
+						sessionRow("Resolution", "display", "\(dataModel.resolutionX)×\(dataModel.resolutionY)", picker: true)
 					}
 					Menu {
 						Button(action: {
@@ -633,10 +642,7 @@ struct ParsecView: View {
 							}
 						}
 					} label: {
-						Text("Bitrate")
-							.padding(8)
-							.frame(maxWidth: .infinity)
-							.multilineTextAlignment(.center)
+						sessionRow("Bitrate", "speedometer", settingsStore.bitrate == 0 ? localizedString("Auto") : localizedFormat("%d Mbps", settingsStore.bitrate), picker: true)
 					}
 					if DataManager.model.displayConfigs.count > 1 {
 						Menu {
@@ -649,36 +655,21 @@ struct ParsecView: View {
 								}
 							}
 						} label: {
-							Text("Switch Display")
-								.padding(8)
-								.frame(maxWidth: .infinity)
-								.multilineTextAlignment(.center)
+							sessionRow("Switch Display", "rectangle.on.rectangle", picker: true)
 						}
 					}
 
 					Button(action: toggleConstantFps) {
-						Text(dataModel.constantFps ? "Constant Frame Rate: ON" : "Constant Frame Rate: OFF")
-							.padding(8)
-							.frame(maxWidth: .infinity)
-							.multilineTextAlignment(.center)
+						sessionRow("Constant Frame Rate", "metronome", localizedString(dataModel.constantFps ? "ON" : "OFF"))
 					}
 					Button(action: toggleZoom) {
-						Text(zoomEnabled ? "Pinch to Zoom: ON" : "Pinch to Zoom: OFF")
-							.padding(8)
-							.frame(maxWidth: .infinity)
-							.multilineTextAlignment(.center)
+						sessionRow("Pinch to Zoom", "arrow.up.left.and.arrow.down.right", localizedString(zoomEnabled ? "ON" : "OFF"))
 					}
 					Button(action: toggleTouchMode) {
-						Text(settingsStore.cursorMode == .direct ? "Touch Mode: Direct" : "Touch Mode: Touchpad")
-							.padding(8)
-							.frame(maxWidth: .infinity)
-							.multilineTextAlignment(.center)
+						sessionRow("Touch Mode", "hand.tap", localizedString(settingsStore.cursorMode == .direct ? "Direct" : "Touchpad"))
 					}
 					Button(action: openSettings) {
-						Text("Settings")
-							.padding(8)
-							.frame(maxWidth: .infinity)
-							.multilineTextAlignment(.center)
+						sessionRow("Settings", "gearshape")
 					}
 				}
 				.background(GeometryReader { proxy in
@@ -687,25 +678,22 @@ struct ParsecView: View {
 			}
 			.frame(maxHeight: menuRowsHeight)
 			.onPreferenceChange(MenuRowsHeightKey.self) { menuRowsHeight = $0 }
-			Rectangle()
-				.fill(Color("Foreground"))
-				.opacity(0.25)
-				.frame(height: 1)
-			Button(action: { disconnect()}) {
-				Text("Disconnect")
-					.fontWeight(.semibold)
-					.foregroundColor(.red)
-					.padding(8)
-					.frame(maxWidth: .infinity)
-					.multilineTextAlignment(.center)
+			Divider().background(Color.white.opacity(0.25))
+			Button(action: { disconnect() }) {
+				Label("Disconnect", systemImage: "power")
+					.font(.headline)
+					.foregroundColor(Color(red: 1, green: 0.48, blue: 0.46))
+					.frame(maxWidth: .infinity, minHeight: 44)
+					.contentShape(Rectangle())
 			}
 		}
-		.background(Rectangle().fill(Color("BackgroundPrompt")))
-		.foregroundColor(Color("Foreground"))
+		.padding(8)
 		.frame(maxWidth: menuWidth)
-		.cornerRadius(8)
+		.background(Color.streamInk.opacity(0.97))
+		.clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+		.overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).stroke(Color.white.opacity(0.14)))
+		.shadow(color: .black.opacity(0.32), radius: 14, y: 6)
 		.padding(.horizontal)
-		// .edgesIgnoringSafeArea(.all)
 	}
 
 	var overlayTitle: String {
@@ -1052,4 +1040,10 @@ private extension View {
 			return self
 		}
 	}
+}
+
+private extension Color {
+	static let streamAccent = Color(red: 0.82, green: 0.63, blue: 1)
+	static let streamInk = Color(red: 0.052, green: 0.038, blue: 0.10)
+	static let streamSurface = Color(red: 0.122, green: 0.094, blue: 0.20)
 }
