@@ -7,7 +7,7 @@ struct MainView: View {
 	@State private var page: Page = .hosts
 
 	// Host page vars
-	@State var hostCountStr: String = "0 hosts"
+	@State var hostCountStr: String = localizedFormat("%d hosts", 0)
 	@State var refreshTime: String = ""
 
 	@State var hosts: [IdentifiableHostInfo] = []
@@ -15,7 +15,7 @@ struct MainView: View {
 	private static var lastRefreshTime = ""
 
 	// Friend page vars
-	@State var friendCountStr: String = "0 friends"
+	@State var friendCountStr: String = localizedFormat("%d friends", 0)
 
 	@State var userInfo: IdentifiableUserInfo?
 	@State var friends: [IdentifiableUserInfo] = []
@@ -431,7 +431,7 @@ struct MainView: View {
 			if isConnecting {
 				VStack(spacing: 12) {
 					ActivityIndicator(isAnimating: $isConnecting, style: .large, tint: .white)
-					Text(waitingForApproval ? "Waiting for \(connectingToName) to approve you..." : retryingConnect ? "\(connectingToName) didn't answer, trying again..." : "Requesting connection to \(connectingToName)...")
+					Text(waitingForApproval ? localizedFormat("Waiting for %@ to approve you...", connectingToName) : retryingConnect ? localizedFormat("%@ didn't answer, trying again...", connectingToName) : localizedFormat("Requesting connection to %@...", connectingToName))
 						.font(.system(size: 16, weight: .medium))
 						.foregroundColor(.white)
 						.multilineTextAlignment(.center)
@@ -501,7 +501,7 @@ struct MainView: View {
 		let hostname = ParsecBackgroundManager.shared.lastHostname ?? peerId
 		let user = UserInfo(id: 0, name: "", warp: false, team_id: "")
 		let stub = IdentifiableHostInfo(id: peerId, hostname: hostname, user: user, connections: 0)
-		appNote("[connect] last host from the saved id, host list \(hosts.isEmpty ? "not loaded yet" : "loaded")")
+		appNote(hosts.isEmpty ? "[connect] last host from the saved id, host list not loaded yet" : "[connect] last host from the saved id, host list loaded")
 		connectTo(stub)
 	}
 
@@ -546,7 +546,7 @@ struct MainView: View {
 						if statusCode == 200 { // 200 OK
 							sessionExpired = false
 							guard let info: HostInfoList = try? decoder.decode(HostInfoList.self, from: data) else {
-								refreshError = "Couldn't refresh hosts: bad response"
+								refreshError = localizedString("Couldn't refresh hosts: bad response")
 								return
 							}
 							refreshError = nil
@@ -566,16 +566,16 @@ struct MainView: View {
 							let formatter = DateFormatter()
 							formatter.dateStyle = .short
 							formatter.timeStyle = .short
-							refreshTime = "Last refreshed at \(formatter.string(from: Date()))"
+							refreshTime = localizedFormat("Last refreshed at %@", formatter.string(from: Date()))
 							MainView.lastHosts = hosts
 							MainView.lastRefreshTime = refreshTime
 						} else if statusCode == 403, let info: ErrorInfo = try? decoder.decode(ErrorInfo.self, from: data) { // 403 Forbidden
-							refreshError = "Couldn't refresh hosts: \(info.error)"
+							refreshError = localizedFormat("Couldn't refresh hosts: %@", info.error)
 						} else {
-							refreshError = "Couldn't refresh hosts (HTTP \(statusCode))"
+							refreshError = localizedFormat("Couldn't refresh hosts (HTTP %d)", statusCode)
 						}
 					} else {
-						refreshError = "Can't reach Parsec"
+						refreshError = localizedString("Can't reach Parsec")
 					}
 				}
 			}
@@ -584,7 +584,7 @@ struct MainView: View {
 	}
 
 	func hostCountText(_ count: Int) -> String {
-		return "\(count) \(count == 1 ? "host" : "hosts")"
+		return localizedFormat(count == 1 ? "%d host" : "%d hosts", count)
 	}
 
 	func refreshSelf() {
@@ -618,7 +618,7 @@ struct MainView: View {
 						} else {
 							guard let info: ErrorInfo = try? decoder.decode(ErrorInfo.self, from: data) else { return }
 
-							baseAlertText = "Error gathering user info: \(info.error)"
+							baseAlertText = localizedFormat("Error gathering user info: %@", info.error)
 							showConnectionHelp = false
 							showBaseAlert = true
 						}
@@ -663,16 +663,11 @@ struct MainView: View {
 								}
 							}
 
-							var grammar: String = "friends"
-							if friends.count == 1 {
-								grammar = "friend"
-							}
-
-							friendCountStr = "\(friends.count) \(grammar)"
+							friendCountStr = localizedFormat(friends.count == 1 ? "%d friend" : "%d friends", friends.count)
 						} else {
 							guard let info: ErrorInfo = try? decoder.decode(ErrorInfo.self, from: data) else { return }
 
-							baseAlertText = "Error gathering friends: \(info.error)"
+							baseAlertText = localizedFormat("Error gathering friends: %@", info.error)
 							showConnectionHelp = false
 							showBaseAlert = true
 						}
@@ -692,7 +687,7 @@ struct MainView: View {
 				waitingForApproval = false
 				retryingConnect = false
 			}
-			baseAlertText = "No network connection"
+			baseAlertText = localizedString("No network connection")
 			showBaseAlert = true
 			return
 		}
@@ -718,7 +713,7 @@ struct MainView: View {
 
 		connectStartedAt = Date()
 		let status = CParsec.connect(who.id)
-		appNote("[connect] started, status \(status.rawValue), network \(NetworkWatcher.shared.interfaceDescription)")
+		appNote("[connect] started, status %d, network %@", status.rawValue, NetworkWatcher.shared.interfaceDescription)
 		connectPolls = 0
 		attemptPolicy = ConnectionAttemptPolicy()
 		approvalPolls = 0
@@ -739,7 +734,7 @@ struct MainView: View {
 
 		if let err = CParsec.setupError, err.at > connectStartedAt, status == PARSEC_CONNECTING || status == CONNECT_WRN_APPROVAL {
 			CParsec.setupError = nil
-			appNote("[connect] sdk setup failed after \(connectPolls) polls, retried \(retryingConnect): \(err.line)")
+			appNote("[connect] SDK setup failed after %d polls, retried %@: %@", connectPolls, localizedString(retryingConnect ? "yes" : "no"), err.line)
 			retryOrGiveUp(who)
 			return
 		}
@@ -750,14 +745,14 @@ struct MainView: View {
 		}
 
 		if ConnectionAttemptPolicy.shouldRetry(isPeerFailure: status.isPeerConnectionFailure, alreadyRetried: retryingConnect) {
-			appNote("[connect] retrying peer setup, code \(status.rawValue)")
+			appNote("[connect] retrying peer setup, code %d", status.rawValue)
 			retryOrGiveUp(who)
 			return
 		}
 
 		if status == CONNECT_WRN_APPROVAL {
 			if approvalStartedAt == nil {
-				appNote("[connect] status \(status.rawValue) after \(connectPolls) polls, retried \(retryingConnect)")
+				appNote("[connect] status %d after %d polls, retried %@", status.rawValue, connectPolls, localizedString(retryingConnect ? "yes" : "no"))
 				if connectPolls >= 20 {
 					retryOrGiveUp(who)
 					return
@@ -775,7 +770,7 @@ struct MainView: View {
 			waitingForApproval = false
 			retryingConnect = false
 		}
-		appNote("[connect] result \(status.rawValue)")
+		appNote("[connect] result %d", status.rawValue)
 
 		if status == PARSEC_OK {
 			ParsecBackgroundManager.shared.connectionDidGoLive(peerId: who.id, hostname: hosts.first(where: { $0.id == who.id })?.hostname ?? who.hostname)
@@ -804,7 +799,7 @@ struct MainView: View {
 			retryingConnect = false
 			waitingForApproval = false
 		}
-		baseAlertText = "\(who.hostname) didn't answer the connection request"
+		baseAlertText = localizedFormat("%@ didn't answer the connection request", who.hostname)
 		showBaseAlert = true
 	}
 

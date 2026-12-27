@@ -177,7 +177,7 @@ struct LoginView: View {
 				isLoading = false
 				if let data = data {
 					guard let statusCode = (response as? HTTPURLResponse)?.statusCode else {
-						alertText = "Bad response from the server"
+						alertText = localizedString("Bad response from the server")
 						showAlert = true
 						return
 					}
@@ -186,7 +186,7 @@ struct LoginView: View {
 					if statusCode == 201 { // 201 Created
 						// store it and recover it from the next app opening, so people won't swear
 						guard let info: ClientInfo = try? decoder.decode(ClientInfo.self, from: data) else {
-							alertText = "Bad response from the server"
+							alertText = localizedString("Bad response from the server")
 							showAlert = true
 							return
 						}
@@ -200,7 +200,7 @@ struct LoginView: View {
 						}
 					} else if statusCode >= 400 { // 4XX client errors
 						guard let info: ErrorInfo = try? decoder.decode(ErrorInfo.self, from: data) else {
-							alertText = "Login failed (HTTP \(statusCode))"
+							alertText = localizedFormat("Login failed (HTTP %d)", statusCode)
 							showAlert = true
 							return
 						}
@@ -210,7 +210,7 @@ struct LoginView: View {
 							if isTFARequired {
 								presentTFAAlert = true
 							} else {
-								alertText = "Error: \(info)"
+								alertText = localizedFormat("Error: %@", info.error)
 								showAlert = true
 							}
 						} else {
@@ -218,11 +218,11 @@ struct LoginView: View {
 							showAlert = true
 						}
 					} else {
-						alertText = "Login failed (HTTP \(statusCode))"
+						alertText = localizedFormat("Login failed (HTTP %d)", statusCode)
 						showAlert = true
 					}
 				} else {
-					alertText = error?.localizedDescription ?? "Could not reach the server"
+					alertText = error?.localizedDescription ?? localizedString("Could not reach the server")
 					showAlert = true
 				}
 			}

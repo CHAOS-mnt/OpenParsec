@@ -45,7 +45,7 @@ class GamepadController {
 				controllers.insert(controller)
 				lastStickAt = 0
 				lastState = nil
-				appNote("[gamepad] connected \(controller.vendorName ?? "unknown"), \(controller.productCategory), extended \(controller.extendedGamepad != nil), input \(SettingsHandler.legacyGamepadInput ? "legacy" : "state")")
+				appNote("[gamepad] connected %@, %@, extended %@, input %@", localizedString(controller.vendorName ?? "unknown"), controller.productCategory, localizedString(controller.extendedGamepad != nil ? "true" : "false"), localizedString(SettingsHandler.legacyGamepadInput ? "legacy" : "state"))
 			}
 
 			delegate?.inputManager(self, didConnect: controller)
@@ -242,7 +242,7 @@ class GamepadController {
     func noteStick(_ xvalue: Float, _ yvalue: Float) {
 		guard abs(xvalue) > 0.3 || abs(yvalue) > 0.3 else { return }
 		let now = ProcessInfo.processInfo.systemUptime
-		if now - lastStickAt > 10 { appNote("[gamepad] stick input reached the app, sent as \(SettingsHandler.legacyGamepadInput ? "axis events" : "full state")") }
+		if now - lastStickAt > 10 { appNote("[gamepad] stick input reached the app, sent as %@", localizedString(SettingsHandler.legacyGamepadInput ? "axis events" : "full state")) }
 		lastStickAt = now
 	}
 

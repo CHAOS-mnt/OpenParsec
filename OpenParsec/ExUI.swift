@@ -14,7 +14,7 @@ struct CatTitle: View {
 
 	var body: some View {
 		HStack {
-			Text(text)
+			Text(LocalizedStringKey(text))
 			Spacer()
 		}
 		.padding(.horizontal)
@@ -60,7 +60,7 @@ struct CatItem<Content: View>: View {
 
 	var body: some View {
 		HStack {
-			Text(title)
+			Text(LocalizedStringKey(title))
 				.lineLimit(1)
 			Spacer()
 			content()
@@ -85,7 +85,7 @@ struct CatSlider: View {
 	var body: some View {
 		VStack(spacing: 4) {
 			HStack {
-				Text(title)
+				Text(LocalizedStringKey(title))
 					.lineLimit(1)
 				Spacer()
 				Text(String(format: "%.1f", value.wrappedValue))
@@ -150,7 +150,7 @@ struct SegmentPicker<SelectionValue: Hashable>: View {
 	var body: some View {
 		Picker("", selection: selection) {
 			ForEach(options.indices, id: \.self) { i in
-				Text(options[i].label).tag(options[i].value)
+				Text(LocalizedStringKey(options[i].label)).tag(options[i].value)
 			}
 		}
 		.pickerStyle(.segmented)
@@ -186,7 +186,7 @@ struct MultiPicker<SelectionValue: Hashable>: View {
 		if #available(iOS 15, *) {
 			Picker("", selection: selection) {
 				ForEach(options.indices, id: \.self) { i in
-					Text(options[i].label).tag(options[i].value)
+					Text(LocalizedStringKey(options[i].label)).tag(options[i].value)
 				}
 			}
 			.pickerStyle(.menu)
@@ -194,7 +194,7 @@ struct MultiPicker<SelectionValue: Hashable>: View {
 			// Dumb workaround for older iOS versions. -Angel
 			Button(action: {showChoices.toggle()}) {
 				HStack {
-					Text(valueText)
+					Text(LocalizedStringKey(valueText))
 						.multilineTextAlignment(.center)
 						.padding(.trailing, -4)
 					Image(systemName: "chevron.up.chevron.down")
@@ -219,7 +219,7 @@ struct MultiPicker<SelectionValue: Hashable>: View {
 
 	func genActionSheet() -> ActionSheet {
 		let buttons = options.map { option in
-			Alert.Button.default(Text(option.value == selection.wrappedValue ? "    \(option.label)  ✓" : option.label), action: {select(option)})
+			Alert.Button.default(Text(LocalizedStringKey(option.value == selection.wrappedValue ? "    \(option.label)  ✓" : option.label)), action: {select(option)})
 		}
 		return ActionSheet(title: Text("Pick your preference:"), buttons: buttons + [Alert.Button.cancel()])
 	}

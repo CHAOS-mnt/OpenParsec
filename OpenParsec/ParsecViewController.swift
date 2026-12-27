@@ -133,7 +133,7 @@ class ParsecViewController: UIViewController, UIScrollViewDelegate, ParsecTouchI
 			appNote("[renderer] metal")
 			renderer.onUndrawable = { why in
 				ParsecMetalRenderer.unusable = true
-				appNote("[renderer] metal could not draw the stream (\(why)), switching to opengl")
+				appNote("[renderer] metal could not draw the stream (%@), switching to opengl", why)
 				ParsecBackgroundManager.shared.onRendererFallback?()
 			}
 		} else {
@@ -743,7 +743,7 @@ class ParsecViewController: UIViewController, UIScrollViewDelegate, ParsecTouchI
 		let label = zoomed ? "Move screen in any direction" : "Move screen up or down"
 		guard handle.accessibilityLabel != label else { return }
 		handle.image = UIImage(systemName: zoomed ? "arrow.up.and.down.and.arrow.left.and.right" : "arrow.up.and.down")
-		handle.accessibilityLabel = label
+		handle.accessibilityLabel = NSLocalizedString(label, comment: "")
 	}
 
 	func layoutKeyBar() {
@@ -1633,7 +1633,7 @@ extension ParsecViewController: UIKeyInput, UITextInputTraits {
 		let doneButton = UIButton(type: .system)
 		doneButton.frame = CGRect(x: toolbarBackground.bounds.width - 70, y: 0, width: 60, height: 44)
 		doneButton.autoresizingMask = [.flexibleLeftMargin]
-		doneButton.setTitle("Done", for: .normal)
+		doneButton.setTitle(NSLocalizedString("Done", comment: ""), for: .normal)
 		doneButton.addTarget(self, action: #selector(doneTapped), for: .touchUpInside)
 
 		let handle = UIImageView(image: UIImage(systemName: "arrow.up.and.down"))
@@ -1643,7 +1643,7 @@ extension ParsecViewController: UIKeyInput, UITextInputTraits {
 		handle.isUserInteractionEnabled = true
 		handle.isHidden = true
 		handle.isAccessibilityElement = true
-		handle.accessibilityLabel = "Move screen up or down"
+		handle.accessibilityLabel = NSLocalizedString("Move screen up or down", comment: "")
 		handle.addGestureRecognizer(UIPanGestureRecognizer(target: self, action: #selector(handlePanHandle(_:))))
 		let handleDoubleTap = UITapGestureRecognizer(target: self, action: #selector(handlePanHandleDoubleTap(_:)))
 		handleDoubleTap.numberOfTapsRequired = 2

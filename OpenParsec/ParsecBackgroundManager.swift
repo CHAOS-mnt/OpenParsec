@@ -84,7 +84,7 @@ class ParsecBackgroundManager {
 	}
 
 	func updateShortcut() {
-		UIApplication.shared.shortcutItems = lastHostname.map { [UIApplicationShortcutItem(type: Self.reconnectShortcut, localizedTitle: "Reconnect to \($0)", localizedSubtitle: nil, icon: UIApplicationShortcutIcon(systemImageName: "arrow.clockwise"), userInfo: nil)] }
+		UIApplication.shared.shortcutItems = lastHostname.map { [UIApplicationShortcutItem(type: Self.reconnectShortcut, localizedTitle: localizedFormat("Reconnect to %@", $0), localizedSubtitle: nil, icon: UIApplicationShortcutIcon(systemImageName: "arrow.clockwise"), userInfo: nil)] }
 	}
 
 	private func updateSuggestion() {
@@ -95,7 +95,7 @@ class ParsecBackgroundManager {
 			return
 		}
 		let activity = NSUserActivity(activityType: Self.reconnectActivity)
-		activity.title = "Reconnect to \(host)"
+		activity.title = localizedFormat("Reconnect to %@", host)
 		activity.isEligibleForPrediction = true
 		activity.persistentIdentifier = Self.reconnectActivity
 		activity.becomeCurrent()
@@ -199,7 +199,7 @@ class ParsecBackgroundManager {
 
 	private func endSessionInBackground(_ reason: String) {
 		if hasActiveConnection && !endedInBackground {
-			appNote("[background] \(reason), ending stream")
+			appNote("[background] %@, ending stream", localizedString(reason))
 			CParsec.disconnect()
 			isPaused = true
 			endedInBackground = true

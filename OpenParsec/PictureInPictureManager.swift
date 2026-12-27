@@ -442,7 +442,7 @@ class PictureInPictureManager: NSObject {
 		} else {
 			isStarting = false
 			stopFramePump()
-			appNote("[pip] gave up starting after \(retryCount) retries")
+			appNote("[pip] gave up starting after %d retries", retryCount)
 			onPiPStartFailed?()
 		}
 	}
@@ -521,7 +521,7 @@ extension PictureInPictureManager: AVPictureInPictureControllerDelegate {
 	func pictureInPictureController(_ pictureInPictureController: AVPictureInPictureController,
 									failedToStartPictureInPictureWithError error: Error) {
 		let nsError = error as NSError
-		appNote("[pip] could not start, \(nsError.domain) \(nsError.code)")
+		appNote("[pip] could not start, %@ %d", nsError.domain, nsError.code)
 		isPiPActive = false
 		isStarting = false
 		stopFramePump()

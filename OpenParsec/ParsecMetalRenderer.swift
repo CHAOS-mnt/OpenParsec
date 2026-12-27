@@ -294,7 +294,7 @@ class ParsecMetalRenderer: NSObject, MTKViewDelegate {
 			if firstError { self.gpuErrorSeen = true }
 			self.lock.unlock()
 			if firstError, let error = cb.error as NSError? {
-				appNote("[render] gpu error \(error.code): \(error.localizedDescription)")
+				appNote("[render] gpu error %d: %@", error.code, error.localizedDescription)
 			}
 		}
 		cb.commit()
@@ -344,7 +344,7 @@ class ParsecMetalRenderer: NSObject, MTKViewDelegate {
 		let ms = { (t: CFTimeInterval, n: Int) in n > 0 ? String(format: "%.1f", t * 1000 / Double(n)) : "-" }
 		let mean = arrivalGaps.isEmpty ? 0 : arrivalGaps.reduce(0, +) / Double(arrivalGaps.count)
 		let jitter = arrivalGaps.isEmpty ? 0 : (arrivalGaps.map { ($0 - mean) * ($0 - mean) }.reduce(0, +) / Double(arrivalGaps.count)).squareRoot()
-		return "New \(Int((Double(arrivals) / elapsed).rounded()))fps    Wait \(ms(waited, polls))ms    Upload \(ms(uploading, arrivals))ms    GPU \(ms(gpu, gpuCount))ms    Shown \(ms(shown, shownCount))ms    Jitter \(String(format: "%.1f", jitter * 1000))ms    Refresh \(Int((Double(ticks) / elapsed).rounded()))Hz"
+		return localizedFormat("New %@ fps    Wait %@ ms    Upload %@ ms    GPU %@ ms    Shown %@ ms    Jitter %@ ms    Refresh %@ Hz", String(Int((Double(arrivals) / elapsed).rounded())), ms(waited, polls), ms(uploading, arrivals), ms(gpu, gpuCount), ms(shown, shownCount), String(format: "%.1f", jitter * 1000), String(Int((Double(ticks) / elapsed).rounded())))
 	}
 
 	func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize) { }

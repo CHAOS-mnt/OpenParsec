@@ -149,15 +149,15 @@ struct SettingsView: View {
 									MultiPicker(selection: $settings.resolution, options: resolutionChoices)
 								}
 								CatItem("Bitrate") {
-									MultiPicker(selection: $settings.bitrate, options: [Choice("Host Default", 0)] + ParsecResolution.bitrates.map { Choice("\($0) Mbps", $0) })
+										MultiPicker(selection: $settings.bitrate, options: [Choice("Host Default", 0)] + ParsecResolution.bitrates.map { Choice(localizedFormat("%d Mbps", $0), $0) })
 								}
 								CatItem("Frame Rate") {
 									MultiPicker(selection: $settings.preferredFramesPerSecond, options:
 									[
 										Choice("Auto (Device Max)", 0),
-										Choice("120 FPS", 120),
-										Choice("60 FPS", 60),
-										Choice("30 FPS", 30)
+										Choice(localizedFormat("%d FPS", 120), 120),
+										Choice(localizedFormat("%d FPS", 60), 60),
+										Choice(localizedFormat("%d FPS", 30), 30)
 									])
 								}
 								CatItem("Constant Frame Rate") {
@@ -279,7 +279,7 @@ struct SettingsView: View {
 		name.dateFormat = "yyyy-MM-dd-HHmmss"
 		let device = UIDevice.current
 		let reports = DiagnosticReports.shared.files
-		let header = "OpenParsec \(getVersionInfo()), \(device.model) on \(device.systemName) \(device.systemVersion), \(stamp.string(from: Date()))" + (reports.isEmpty ? "" : ", \(reports.count) crash or hang reports attached")
+		let header = localizedFormat("OpenParsec %@, %@ on %@ %@, %@", getVersionInfo(), device.model, device.systemName, device.systemVersion, stamp.string(from: Date())) + (reports.isEmpty ? "" : localizedFormat(", %d crash or hang reports attached", reports.count))
 		let url = FileManager.default.temporaryDirectory.appendingPathComponent("OpenParsec-\(name.string(from: Date())).log")
 		guard (try? ConnectionLog.shared.export(header: header).write(to: url, atomically: true, encoding: .utf8)) != nil,
 			  var top = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).flatMap({ $0.windows }).first(where: { $0.isKeyWindow })?.rootViewController else { return }
@@ -295,7 +295,7 @@ struct SettingsView: View {
 		let info = Bundle.main.infoDictionary
 		let version = info?["CFBundleShortVersionString"] as? String ?? "Unknown version"
 		let commit = info?["GitCommitInfo"] as? String ?? "Unknown commit"
-		return "Version \(version)-\(commit)"
+		return localizedFormat("Version %@-%@", version, commit)
 	}
 }
 

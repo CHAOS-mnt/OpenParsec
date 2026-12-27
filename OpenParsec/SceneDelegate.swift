@@ -102,7 +102,7 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 		}
 
 		if ParsecBackgroundManager.shared.hasActiveConnection {
-			appNote("[background] picture in picture \(pipAttempted ? "starting" : "off"), stream \(pipAttempted ? "running" : "paused")")
+			appNote("[background] picture in picture %@, stream %@", localizedString(pipAttempted ? "starting" : "off"), localizedString(pipAttempted ? "running" : "paused"))
 		}
 		ParsecBackgroundManager.shared.sceneDidEnterBackground()
 	}
