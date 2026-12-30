@@ -618,7 +618,7 @@ struct ParsecView: View {
 							}
 						}
 					} label: {
-						sessionRow("Resolution", "display", "\(dataModel.resolutionX)×\(dataModel.resolutionY)", picker: true)
+						sessionRow("Resolution", "display", dataModel.resolutionX == 0 ? ParsecResolution.host.desc : "\(dataModel.resolutionX)×\(dataModel.resolutionY)", picker: true)
 					}
 					Menu {
 						Button(action: {
