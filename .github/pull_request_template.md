@@ -1,10 +1,15 @@
 ## What this does
 
-<!-- What changed and why. Link the issue if there is one. -->
+<!-- What changed and why. Link the issue, or the discussion for a design change or new feature. -->
 
 ## How you tested it
 
-<!-- Say what you tested on (device, iOS version and host OS) and what you did to check it works. -->
+<!-- On a build of this branch. -->
+
+* Device and iOS version:
+* Host OS:
+* What you did:
+* Not tested:
 
 ## Logs
 
