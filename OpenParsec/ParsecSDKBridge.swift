@@ -134,6 +134,37 @@ struct KeyBoardKeyEvent {
 	var isPressBegin: Bool
 }
 
+private enum RetiredParsec {
+	private static let settleTime: TimeInterval = 120
+	private static let queue = DispatchQueue(label: "OpenParsec retired sdk", qos: .utility)
+	private static var waiting: [(parsec: OpaquePointer, ran: TimeInterval)] = []
+	private static var lastTick = Date()
+
+	static func add(_ parsec: OpaquePointer) {
+		queue.async {
+			waiting.append((parsec, 0))
+			guard waiting.count == 1 else { return }
+			lastTick = Date()
+			tick()
+		}
+	}
+
+	private static func tick() {
+		queue.asyncAfter(deadline: .now() + 5) {
+			let gap = Date().timeIntervalSince(lastTick)
+			lastTick = Date()
+			if gap > 0 && gap < 10 {
+				for i in waiting.indices { waiting[i].ran += gap }
+			}
+			while let old = waiting.first, old.ran >= settleTime {
+				waiting.removeFirst()
+				ParsecDestroy(old.parsec)
+			}
+			if !waiting.isEmpty { tick() }
+		}
+	}
+}
+
 class ParsecSDKBridge: ParsecService {
 	var hostWidth: Float = 1920
 
@@ -141,7 +172,20 @@ class ParsecSDKBridge: ParsecService {
 
 	static let PARSEC_VER: UInt32 = UInt32((PARSEC_VER_MAJOR << 16) | PARSEC_VER_MINOR)
 
-	private var _parsec: OpaquePointer!
+	private let parsecLock = NSLock()
+	private var currentParsec: OpaquePointer?
+	private var _parsec: OpaquePointer! {
+		get {
+			parsecLock.lock()
+			defer { parsecLock.unlock() }
+			return currentParsec
+		}
+		set {
+			parsecLock.lock()
+			currentParsec = newValue
+			parsecLock.unlock()
+		}
+	}
 	private var _audio: OpaquePointer!
 	private let _audioPtr: UnsafeRawPointer
 
@@ -191,7 +235,7 @@ class ParsecSDKBridge: ParsecService {
 				let line = "[\(level == LOG_DEBUG ? "D" : "I")] \(String(cString: msg))"
 				os_log("%{public}@", log: sdkLog, type: level == LOG_DEBUG ? .info : .default, line)
 				ConnectionLog.shared.add("sdk \(line)")
-				if line.contains("signal_") && line.contains("] = -") {
+				if line.contains("signal_event_dispatch") && line.contains("] = -") {
 					let at = Date()
 					DispatchQueue.main.async { CParsec.setupError = (line, at) }
 				}
@@ -201,6 +245,11 @@ class ParsecSDKBridge: ParsecService {
 
 		self._audioPtr = UnsafeRawPointer(_audio)
 
+		_parsec = Self.makeParsec()
+	}
+
+	private static func makeParsec() -> OpaquePointer? {
+		var parsec: OpaquePointer?
 		do {
 			let reservedCfg = ["ssHost": "kessel-ws.parsec.app"]
 			let json = JSONEncoder()
@@ -210,17 +259,20 @@ class ParsecSDKBridge: ParsecService {
 				guard let jsonStrPtr = jsonStrBPtr.baseAddress else {
 					return
 				}
-				ParsecInit(ParsecSDKBridge.PARSEC_VER, nil, jsonStrPtr, &_parsec)
+				ParsecInit(ParsecSDKBridge.PARSEC_VER, nil, jsonStrPtr, &parsec)
 			}
 
 		} catch {
 			print("error: \(error)")
 		}
-
+		return parsec
 	}
 
 	deinit {
-		ParsecDestroy(_parsec)
+		if let parsec = _parsec {
+			ParsecClientDisconnect(parsec)
+			RetiredParsec.add(parsec)
+		}
 		audio_destroy(&_audio)
 	}
 
@@ -281,6 +333,10 @@ class ParsecSDKBridge: ParsecService {
 		ParsecClientDisconnect(_parsec)
 		audio_clear(&_audio)
 		audio_hold(false, _audioPtr)
+		if let fresh = Self.makeParsec() {
+			RetiredParsec.add(_parsec)
+			_parsec = fresh
+		}
 		ParsecBackgroundManager.shared.connectionDidEnd()
 		let status = connect(peerID)
 		if status != PARSEC_OK && status != PARSEC_CONNECTING {
@@ -397,17 +453,18 @@ class ParsecSDKBridge: ParsecService {
 		var e: ParsecClientEvent!
 		var _event = ParsecClientEvent()
 		var pollSuccess = false
+		let parsec = _parsec
 		withUnsafeMutablePointer(to: &_event, {(_eventPtr) in
-			pollSuccess = ParsecClientPollEvents(_parsec, timeout, _eventPtr)
+			pollSuccess = ParsecClientPollEvents(parsec, timeout, _eventPtr)
 			e = _eventPtr.pointee
 		})
 		if !pollSuccess {
-			return ParsecClientGetStatus(_parsec, nil) != PARSEC_OK
+			return ParsecClientGetStatus(parsec, nil) != PARSEC_OK
 		}
 		if e.type == CLIENT_EVENT_CURSOR {
-			handleCursorEvent(event: e.cursor, sawCursor: &sawCursor)
+			handleCursorEvent(event: e.cursor, parsec: parsec, sawCursor: &sawCursor)
 		} else if e.type == CLIENT_EVENT_USER_DATA {
-			handleUserDataEvent(event: e.userData)
+			handleUserDataEvent(event: e.userData, parsec: parsec)
 		} else if e.type == CLIENT_EVENT_STREAM {
 			os_log("%{public}@", log: sdkLog, "[stream] s=\(e.stream.stream) status=\(e.stream.status.rawValue)")
 		} else if e.type == CLIENT_EVENT_BLOCKED {
@@ -418,9 +475,9 @@ class ParsecSDKBridge: ParsecService {
 		return false
 	}
 
-	func handleUserDataEvent(event: ParsecClientUserDataEvent) {
+	func handleUserDataEvent(event: ParsecClientUserDataEvent, parsec: OpaquePointer?) {
 
-		let pointer = ParsecGetBuffer(_parsec, event.key)
+		let pointer = ParsecGetBuffer(parsec, event.key)
 		if pointer == nil {
 			return
 		}
@@ -476,7 +533,7 @@ class ParsecSDKBridge: ParsecService {
 
 	}
 
-	func handleCursorEvent(event: ParsecClientCursorEvent, sawCursor: inout Bool) {
+	func handleCursorEvent(event: ParsecClientCursorEvent, parsec: OpaquePointer?, sawCursor: inout Bool) {
 		let prevHidden = mouseInfo.cursorHidden
 		let prevRelative = mouseInfo.mousePositionRelative
 		mouseInfo.cursorHidden = event.cursor.hidden
@@ -499,7 +556,7 @@ class ParsecSDKBridge: ParsecService {
 		if event.cursor.imageUpdate || !sawCursor {
 			sawCursor = true
 			let imgKey = event.key
-			let pointer = ParsecGetBuffer(_parsec, imgKey)
+			let pointer = ParsecGetBuffer(parsec, imgKey)
 			if pointer == nil {
 				return
 			}
