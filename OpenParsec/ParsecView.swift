@@ -577,6 +577,8 @@ struct ParsecView: View {
 
 	}
 
+	private var menuRowHeight: CGFloat { verticalSizeClass == .compact ? 35 : 44 }
+
 	private func sessionRow(_ title: LocalizedStringKey, _ icon: String, _ value: String? = nil, picker: Bool = false) -> some View {
 		HStack(spacing: 10) {
 			Image(systemName: icon).frame(width: 22).foregroundColor(.streamAccent)
@@ -590,7 +592,7 @@ struct ParsecView: View {
 		}
 		.font(.subheadline.weight(.medium))
 		.padding(.horizontal, 12)
-		.frame(maxWidth: .infinity, minHeight: 44)
+		.frame(maxWidth: .infinity, minHeight: menuRowHeight)
 		.background(Color.streamSurface, in: RoundedRectangle(cornerRadius: 11))
 		.contentShape(Rectangle())
 	}
@@ -683,7 +685,7 @@ struct ParsecView: View {
 				Label("Disconnect", systemImage: "power")
 					.font(.headline)
 					.foregroundColor(Color(red: 1, green: 0.48, blue: 0.46))
-					.frame(maxWidth: .infinity, minHeight: 44)
+					.frame(maxWidth: .infinity, minHeight: menuRowHeight)
 					.contentShape(Rectangle())
 			}
 		}
