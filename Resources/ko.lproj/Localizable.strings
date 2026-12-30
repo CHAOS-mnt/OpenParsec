@@ -305,3 +305,7 @@
 "OpenParsec %@, %@ on %@ %@, %@" = "OpenParsec %@, %@ · %@ %@ · %@";
 ", %d crash or hang reports attached" = ", 충돌 또는 멈춤 보고서 %d개 첨부";
 "OpenParsec connects directly to your computers on Wi-Fi to stream their desktop, audio, and controls." = "OpenParsec은 Wi-Fi를 통해 사용자의 컴퓨터에 직접 연결해 화면, 오디오 및 입력을 스트리밍합니다.";
+
+"Sound" = "소리";
+"ON" = "켜짐";
+"OFF" = "꺼짐";
