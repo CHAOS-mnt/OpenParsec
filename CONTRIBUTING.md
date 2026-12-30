@@ -4,9 +4,11 @@ OpenParsec is maintained in our spare time, and we try to hold our own PRs to th
 
 ## Pull requests
 
+Design changes and new features always need a discussion first. Please open one before you make any PRs.
+
 Keep each PR to one fix or one feature. You will be asked to split your PR before review if it mixes unrelated changes.
 
-A project that builds doesn't mean it passes testing. Run it in the simulator (aka Device Hub in Xcode 27) on iOS 26 or older, and preferably, against a real device.
+A project that builds doesn't mean it passes testing. Run it in the simulator (aka Device Hub in Xcode 27) on the newest iOS and the oldest you can install, and preferably, against a real device.
 
 Before you change application behavior, think about the experience from the user's side, not just the code.
 
