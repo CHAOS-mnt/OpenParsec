@@ -690,9 +690,21 @@ class ParsecViewController: UIViewController, UIScrollViewDelegate, ParsecTouchI
 			if height > 0 && SettingsHandler.cursorMode == .direct {
 				onKeyboardCoversPicture?()
 			}
+			if scrollView.zoomScale > 1.0 {
+				centerViewportOnCursorPos()
+				onKeyboardVisibilityChanged?(true)
+				return
+			}
 			if SettingsHandler.cursorMode == .direct {
 				let bottomY = max(0, scrollView.contentSize.height - scrollView.bounds.height + height)
 				scrollView.setContentOffset(CGPoint(x: scrollView.contentOffset.x, y: bottomY), animated: true)
+				onKeyboardVisibilityChanged?(true)
+				return
+			}
+
+			if height > 0, u?.isHidden == false {
+				scrollView.contentOffset.y = baseY
+				keepCursorAboveKeyboard(animated: true)
 				onKeyboardVisibilityChanged?(true)
 				return
 			}
@@ -792,6 +804,12 @@ class ParsecViewController: UIViewController, UIScrollViewDelegate, ParsecTouchI
 
         // Transform cleanup (just in case)
         view.transform = .identity
+
+		if scrollView.zoomScale > 1.0 {
+			centerViewportOnCursorPos()
+			onKeyboardVisibilityChanged?(false)
+			return
+		}
 
         // Automatic scroll down in landscape mode (reverse of show)
         if view.bounds.width > view.bounds.height {
@@ -1364,7 +1382,7 @@ extension ParsecViewController: UIGestureRecognizerDelegate {
 		centerViewportOnCursorPos()
 	}
 
-	func keepCursorAboveKeyboard() {
+	func keepCursorAboveKeyboard(animated: Bool = false) {
 		guard scrollView.zoomScale <= 1.0, keyboardVisible, scrollView.contentInset.bottom > 0, !pinnedToKeyboard,
 			  SettingsHandler.cursorMode != .direct, let cursor = u, !cursor.isHidden else { return }
 		let visibleBottom = view.bounds.height - keyboardHeight
@@ -1378,7 +1396,7 @@ extension ParsecViewController: UIGestureRecognizerDelegate {
 		}
 		target = min(max(0, target), maxOffsetY)
 		guard target != scrollView.contentOffset.y else { return }
-		scrollView.setContentOffset(CGPoint(x: scrollView.contentOffset.x, y: target), animated: false)
+		scrollView.setContentOffset(CGPoint(x: scrollView.contentOffset.x, y: target), animated: animated)
 		positionCursorOverlay()
 	}
 
