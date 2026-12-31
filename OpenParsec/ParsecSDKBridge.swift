@@ -223,6 +223,7 @@ class ParsecSDKBridge: ParsecService {
 	private var dimsSetAt: CFTimeInterval = 0
 	private var clientScale: Float = 1
 	private var pointerInside = false
+	private var carried: CGPoint?
 
 	init() {
 		os_log("%{public}@", log: sdkLog, "Parsec SDK Version: " + String(ParsecSDKBridge.PARSEC_VER))
@@ -414,16 +415,16 @@ class ParsecSDKBridge: ParsecService {
 	}
 
 	private func carryCursor(_ point: CGPoint, from old: CGSize, to new: CGSize) -> CGPoint {
-		let host = CGSize(width: CGFloat(hostWidth), height: CGFloat(hostHeight))
-		guard host.width > 0, host.height > 0 else {
+		guard hostWidth > 0, hostHeight > 0 else {
 			return CGPoint(x: point.x * new.width / old.width, y: point.y * new.height / old.height)
 		}
-		let oldScale = min(old.width / host.width, old.height / host.height)
-		let newScale = min(new.width / host.width, new.height / host.height)
-		let hostX = (point.x - (old.width - host.width * oldScale) / 2) / oldScale
-		let hostY = (point.y - (old.height - host.height * oldScale) / 2) / oldScale
-		let x = hostX * newScale + (new.width - host.width * newScale) / 2
-		let y = hostY * newScale + (new.height - host.height * newScale) / 2
+		let before = CursorPositionHelper.picture(width: Float(old.width), height: Float(old.height))
+		let after = CursorPositionHelper.picture(width: Float(new.width), height: Float(new.height))
+		// fill can crop the spot away, keep it for the turn back
+		let host = carried ?? CGPoint(x: (point.x - CGFloat(before.x)) / CGFloat(before.sx), y: (point.y - CGFloat(before.y)) / CGFloat(before.sy))
+		carried = host
+		let x = host.x * CGFloat(after.sx) + CGFloat(after.x)
+		let y = host.y * CGFloat(after.sy) + CGFloat(after.y)
 		return CGPoint(x: min(max(x, 0), new.width), y: min(max(y, 0), new.height))
 	}
 
@@ -548,6 +549,7 @@ class ParsecSDKBridge: ParsecService {
 		let scale = min(clientWidth / hostWidth, clientHeight / hostHeight)
 		let atOrigin = abs(Float(event.cursor.positionX) - (clientWidth - hostWidth * scale) / 2) < 1 && abs(Float(event.cursor.positionY) - (clientHeight - hostHeight * scale) / 2) < 1
 		if didSetDimensions && !settling && !atOrigin && (prevHidden || prevRelative || !isEcho) && !event.cursor.relative && !event.cursor.hidden {
+			carried = nil
 			let shown = fromFitted(Float(event.cursor.positionX), Float(event.cursor.positionY))
 			mouseInfo.mouseX = ParsecSDKBridge.clamp(Int32(shown.x.rounded()), minValue: 0, maxValue: Int32(clientWidth))
 			mouseInfo.mouseY = ParsecSDKBridge.clamp(Int32(shown.y.rounded()), minValue: 0, maxValue: Int32(clientHeight))
@@ -674,6 +676,7 @@ class ParsecSDKBridge: ParsecService {
 
 	private func sendMotion(_ x: Int32, _ y: Int32) {
 		lastMoveSent = CACurrentMediaTime()
+		carried = nil
 		let inside = pulledInside(x, y)
 		pointerInside = inside.x == x && inside.y == y
 		var motionMessage = ParsecMessage()
