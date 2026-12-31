@@ -114,9 +114,19 @@ class GamepadController {
 					CParsec.sendMouseClickMessage(target, pressed)
 				}
 			}
-			mouse.mouseInput?.mouseMovedHandler={(_: GCMouseInput, v: Float, v2: Float) in
-				CParsec.sendMouseDelta(Int32(v/1.25 * Float(SettingsHandler.mouseSensitivity)), Int32(-v2/1.25 * Float(SettingsHandler.mouseSensitivity)))
-				}
+			// Keep fractional movement between reports, separately for each mouse.
+			var remainderX: Float = 0
+			var remainderY: Float = 0
+			mouse.mouseInput?.mouseMovedHandler = { _, v, v2 in
+				let scale = Float(SettingsHandler.mouseSensitivity) / 1.25
+				remainderX += v * scale
+				remainderY -= v2 * scale
+				let dx = Int32(remainderX)
+				let dy = Int32(remainderY)
+				remainderX -= Float(dx)
+				remainderY -= Float(dy)
+				if dx != 0 || dy != 0 { CParsec.sendMouseDelta(dx, dy) }
+			}
 			var accumulatedScrollX: Float = 0
 			mouse.mouseInput?.scroll.yAxis.valueChangedHandler = {(_: GCControllerAxisInput, value: Float) in
 				accumulatedScrollX += SettingsHandler.reverseScrollDirection ? -value : value
