@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		D12500000000000000000001 /* StreamViewport.swift in Sources */ = {isa = PBXBuildFile; fileRef = D12500000000000000000002 /* StreamViewport.swift */; };
 		A27110000000000000000001 /* ConnectionAttemptPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = A27110000000000000000002 /* ConnectionAttemptPolicy.swift */; };
 		A11000000000000000000001 /* KoreanKeyboardRouter.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11000000000000000000002 /* KoreanKeyboardRouter.swift */; };
 		170E0A772BEF5AFF00B0EA32 /* ParsecViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 170E0A762BEF5AFF00B0EA32 /* ParsecViewController.swift */; };
@@ -62,6 +63,7 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		D12500000000000000000002 /* StreamViewport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StreamViewport.swift; sourceTree = "<group>"; };
 		A27110000000000000000002 /* ConnectionAttemptPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConnectionAttemptPolicy.swift; sourceTree = "<group>"; };
 		A11000000000000000000002 /* KoreanKeyboardRouter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KoreanKeyboardRouter.swift; sourceTree = "<group>"; };
 		170E0A762BEF5AFF00B0EA32 /* ParsecViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ParsecViewController.swift; sourceTree = "<group>"; };
@@ -146,6 +148,7 @@
 		27E61A90292965FC00FF6563 /* OpenParsec */ = {
 			isa = PBXGroup;
 			children = (
+				D12500000000000000000002 /* StreamViewport.swift */,
 				A27110000000000000000002 /* ConnectionAttemptPolicy.swift */,
 				A11000000000000000000002 /* KoreanKeyboardRouter.swift */,
 				E76224A02F8C017700A2F86F /* ParsecBackgroundManager.swift */,
@@ -295,6 +298,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				D12500000000000000000001 /* StreamViewport.swift in Sources */,
 				A27110000000000000000001 /* ConnectionAttemptPolicy.swift in Sources */,
 				A11000000000000000000001 /* KoreanKeyboardRouter.swift in Sources */,
 				FC16A7AD29A97BDA00BB70A7 /* Shared.swift in Sources */,
