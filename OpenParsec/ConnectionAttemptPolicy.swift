@@ -17,6 +17,17 @@ struct ConnectionAttemptPolicy {
 	}
 }
 
+struct ConnectAttempt {
+	let hostname: String
+	let retried: Bool
+	let startedAt = Date()
+	var polls = 0
+	var approvalPolls = 0
+	var policy = ConnectionAttemptPolicy()
+
+	var waitingForApproval: Bool { approvalPolls > 0 }
+}
+
 struct ReconnectCount {
 	enum Next { case wait, retry, giveUp }
 
