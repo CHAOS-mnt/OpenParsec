@@ -37,11 +37,9 @@ struct PictureRect {
 }
 
 class CursorPositionHelper {
-	static func picture() -> PictureRect {
+	static func picture(width xc: Float = CParsec.clientWidth, height yc: Float = CParsec.clientHeight) -> PictureRect {
 		let xh = CParsec.hostWidth
 		let yh = CParsec.hostHeight
-		let xc = CParsec.clientWidth
-		let yc = CParsec.clientHeight
 		var sx = xc / xh
 		var sy = yc / yh
 		switch SettingsHandler.videoScaling {
