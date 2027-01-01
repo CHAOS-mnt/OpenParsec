@@ -30,8 +30,7 @@ class ParsecBackgroundManager {
 	}
 	private var didDisconnectDueToBackground = false
 	private(set) var isReconnecting = false
-	var reconnectAttempts = 0
-	var reconnectStartTime = Date()
+	var reconnectCount = ReconnectCount()
 	var resumedAt: Date?
 	var isPaused = false
 	private var holdTask: UIBackgroundTaskIdentifier = .invalid
@@ -49,19 +48,11 @@ class ParsecBackgroundManager {
 	var onShortcutReconnect: (() -> Void)?
 	var reconnectPending = false
 	static let reconnectShortcut = "reconnect"
-	var onShouldDisconnect: (() -> Void)?
 	static let reconnectActivity = "com.aigch.OpenParsec.reconnect"
 	private var suggestion: NSUserActivity?
 
 	var isMarkedForReconnect: Bool {
 		return didDisconnectDueToBackground || isReconnecting
-	}
-
-	var isPiPActive: Bool {
-		if #available(iOS 15.0, *) {
-			return PictureInPictureManager.shared.isPiPActive
-		}
-		return false
 	}
 
 	private init() {
@@ -84,7 +75,7 @@ class ParsecBackgroundManager {
 	}
 
 	func updateShortcut() {
-		UIApplication.shared.shortcutItems = lastHostname.map { [UIApplicationShortcutItem(type: Self.reconnectShortcut, localizedTitle: "Reconnect to \($0)", localizedSubtitle: nil, icon: UIApplicationShortcutIcon(systemImageName: "arrow.clockwise"), userInfo: nil)] }
+		UIApplication.shared.shortcutItems = lastHostname.map { [UIApplicationShortcutItem(type: Self.reconnectShortcut, localizedTitle: localizedFormat("Reconnect to %@", $0), localizedSubtitle: nil, icon: UIApplicationShortcutIcon(systemImageName: "arrow.clockwise"), userInfo: nil)] }
 	}
 
 	private func updateSuggestion() {
@@ -95,7 +86,7 @@ class ParsecBackgroundManager {
 			return
 		}
 		let activity = NSUserActivity(activityType: Self.reconnectActivity)
-		activity.title = "Reconnect to \(host)"
+		activity.title = localizedFormat("Reconnect to %@", host)
 		activity.isEligibleForPrediction = true
 		activity.persistentIdentifier = Self.reconnectActivity
 		activity.becomeCurrent()
@@ -121,9 +112,6 @@ class ParsecBackgroundManager {
 		isPaused = false
 	}
 
-	func sceneWillResignActive() {
-	}
-
 	func sceneDidBecomeActive() {
 		audioCheck?.invalidate()
 		audioCheck = nil
@@ -134,18 +122,6 @@ class ParsecBackgroundManager {
 
 			DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
 				self?.onShouldReconnect?(peerId)
-			}
-		}
-	}
-
-	func sceneDidEnterBackground() {
-		if hasActiveConnection && !isPaused {
-			var pipAttempted = false
-			if #available(iOS 15.0, *) {
-				pipAttempted = isPiPActive || PictureInPictureManager.shared.isStarting
-			}
-			if !pipAttempted {
-				didDisconnectDueToBackground = true
 			}
 		}
 	}
@@ -199,7 +175,7 @@ class ParsecBackgroundManager {
 
 	private func endSessionInBackground(_ reason: String) {
 		if hasActiveConnection && !endedInBackground {
-			appNote("[background] \(reason), ending stream")
+			appNote("[background] %@, ending stream", localizedString(reason))
 			CParsec.disconnect()
 			isPaused = true
 			endedInBackground = true
@@ -245,7 +221,7 @@ class ParsecBackgroundManager {
 		endedByUser = true
 		endedInBackground = false
 		isReconnecting = false
-		reconnectAttempts = 0
+		reconnectCount.reset()
 		resumeOnLaunch = false
 	}
 

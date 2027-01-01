@@ -28,12 +28,12 @@ class NetworkWatcher {
 		monitor.pathUpdateHandler = { [weak self] path in
 			let status = path.status
 			let type = [NWInterface.InterfaceType.wifi, .cellular, .wiredEthernet].first { path.usesInterfaceType($0) }
-			let interface = path.usesInterfaceType(.wifi) ? "Wi-Fi" : path.usesInterfaceType(.cellular) ? "cellular" : path.usesInterfaceType(.wiredEthernet) ? "Ethernet" : "other"
+			let interface = localizedString(path.usesInterfaceType(.wifi) ? "Wi-Fi" : path.usesInterfaceType(.cellular) ? "Mobile data" : path.usesInterfaceType(.wiredEthernet) ? "Ethernet" : "Other network")
 			DispatchQueue.main.async {
 				guard let self = self else { return }
 				self.noNetwork = status == .unsatisfied
 				self.interfaceDescription = interface
-				appNote("[network] \(interface), \(status == .satisfied ? "available" : "unavailable"); LAN permission unknown")
+				appNote("[network] %@, %@; LAN permission unknown", interface, localizedString(status == .satisfied ? "available" : "unavailable"))
 				if status == .satisfied, let type = type {
 					if let old = self.interface, old != type {
 						self.interfaceChanges += 1

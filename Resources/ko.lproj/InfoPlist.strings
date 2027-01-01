@@ -1,0 +1,2 @@
+/* OpenParsec Korean system permission strings */
+"NSLocalNetworkUsageDescription" = "OpenParsec은 Wi-Fi를 통해 사용자의 컴퓨터에 직접 연결해 화면, 오디오 및 입력을 스트리밍합니다.";

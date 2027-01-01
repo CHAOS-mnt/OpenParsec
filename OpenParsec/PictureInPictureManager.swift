@@ -43,9 +43,11 @@ class PictureInPictureManager: NSObject {
 	private var displayLayerFlushes = 0
 	private var displayLayerGaveUp = false
 
-	private(set) var isPiPActive = false
+	private enum Phase { case off, starting, active }
+	private var phase = Phase.off
+	var isPiPActive: Bool { phase == .active }
+	var isStarting: Bool { phase == .starting }
 	private var isSetup = false
-	private(set) var isStarting = false
 	private var frameCount: Int = 0
 	private let captureEveryNthFrame: Int = 2
 
@@ -54,7 +56,6 @@ class PictureInPictureManager: NSObject {
 
 	var onPiPStopped: (() -> Void)?
 	var onPiPStartFailed: (() -> Void)?
-	var onRestoreUserInterface: (() -> Void)?
 
 	private override init() {
 		super.init()
@@ -304,7 +305,7 @@ class PictureInPictureManager: NSObject {
 		defer { feedLock.unlock() }
 		guard isSetup else { return }
 		let now = CACurrentMediaTime()
-		guard now - lastFeed >= (isPiPActive || isStarting ? 0.03 : 0.5) else { return }
+		guard now - lastFeed >= (phase != .off ? 0.03 : 0.5) else { return }
 		let w = Int(f.width), h = Int(f.height), stride = Int(f.fullWidth), rows = Int(f.fullHeight)
 		guard f.isWholeNV12, let displayLayer = sampleBufferDisplayLayer, displayLayerTakesFrames(displayLayer) else { return }
 		if nv12Pool == nil || nv12Width != w || nv12Height != h {
@@ -403,10 +404,10 @@ class PictureInPictureManager: NSObject {
 		DispatchQueue.main.async { [weak self, weak displayLayer] in
 			guard let self, let displayLayer,
 				  self.sampleBufferDisplayLayer === displayLayer else { return }
-			self.isStarting = false
-			if self.isPiPActive {
+			if self.phase == .active {
 				self.pipController?.stopPictureInPicture()
 			} else {
+				self.phase = .off
 				self.onPiPStartFailed?()
 			}
 		}
@@ -420,10 +421,10 @@ class PictureInPictureManager: NSObject {
 	// MARK: - PiP Control
 
 	func startPiP() {
-		guard isSetup, let controller = pipController, !isPiPActive, !isStarting else { return }
+		guard isSetup, let controller = pipController, phase == .off else { return }
 		resetDisplayLayerFailureState()
 
-		isStarting = true
+		phase = .starting
 		attemptStartPiP(controller: controller, retryCount: 0)
 	}
 
@@ -433,23 +434,22 @@ class PictureInPictureManager: NSObject {
 			controller.startPictureInPicture()
 		} else if retryCount < 5 {
 			DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
-				guard let self = self, !self.isPiPActive, self.isStarting else {
-					self?.isStarting = false
-					return
-				}
+				guard let self, self.phase == .starting else { return }
 				self.attemptStartPiP(controller: controller, retryCount: retryCount + 1)
 			}
 		} else {
-			isStarting = false
+			phase = .off
 			stopFramePump()
-			appNote("[pip] gave up starting after \(retryCount) retries")
+			appNote("[pip] gave up starting after %d retries", retryCount)
 			onPiPStartFailed?()
 		}
 	}
 
 	func stopPiP() {
-		isStarting = false
-		guard isPiPActive else { return }
+		guard phase == .active else {
+			phase = .off
+			return
+		}
 		pipController?.stopPictureInPicture()
 	}
 
@@ -475,15 +475,13 @@ class PictureInPictureManager: NSObject {
 		pipSourceView = nil
 		glContext = nil
 		isSetup = false
-		isPiPActive = false
-		isStarting = false
+		phase = .off
 		lastValidStreamWidth = 0
 		lastValidStreamHeight = 0
 		cachedFormatDescription = nil
 		resetDisplayLayerFailureState()
 		onPiPStopped = nil
 		onPiPStartFailed = nil
-		onRestoreUserInterface = nil
 
 		// Deactivate the audio session so iOS stops keeping the app alive
 		// for audio playback in the background
@@ -496,8 +494,7 @@ class PictureInPictureManager: NSObject {
 extension PictureInPictureManager: AVPictureInPictureControllerDelegate {
 
 	func pictureInPictureControllerWillStartPictureInPicture(_ pictureInPictureController: AVPictureInPictureController) {
-		isPiPActive = true
-		isStarting = false
+		phase = .active
 	}
 
 	func pictureInPictureControllerDidStartPictureInPicture(_ pictureInPictureController: AVPictureInPictureController) {
@@ -507,23 +504,21 @@ extension PictureInPictureManager: AVPictureInPictureControllerDelegate {
 	}
 
 	func pictureInPictureControllerDidStopPictureInPicture(_ pictureInPictureController: AVPictureInPictureController) {
-		isPiPActive = false
+		phase = .off
 		stopFramePump()
 		onPiPStopped?()
 	}
 
 	func pictureInPictureController(_ pictureInPictureController: AVPictureInPictureController,
 									restoreUserInterfaceForPictureInPictureStopWithCompletionHandler completionHandler: @escaping (Bool) -> Void) {
-		onRestoreUserInterface?()
 		completionHandler(true)
 	}
 
 	func pictureInPictureController(_ pictureInPictureController: AVPictureInPictureController,
 									failedToStartPictureInPictureWithError error: Error) {
 		let nsError = error as NSError
-		appNote("[pip] could not start, \(nsError.domain) \(nsError.code)")
-		isPiPActive = false
-		isStarting = false
+		appNote("[pip] could not start, %@ %d", nsError.domain, nsError.code)
+		phase = .off
 		stopFramePump()
 		onPiPStartFailed?()
 	}

@@ -5,3 +5,4 @@ infoPath: .build/ios-scripts/Info.plist
 iconPath: OpenParsec/Assets.xcassets/AppIcon.appiconset/icon-1024.png
 resources:
   - OpenParsec/Assets.xcassets
+  - Resources/ko.lproj

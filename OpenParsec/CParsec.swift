@@ -103,7 +103,7 @@ enum ParsecResolution: String, CaseIterable, Hashable {
 	}
 
 	var desc: String {
-		return rawValue
+		return NSLocalizedString(rawValue, comment: "")
 	}
 
 	static var resolutions: [ParsecResolution] {

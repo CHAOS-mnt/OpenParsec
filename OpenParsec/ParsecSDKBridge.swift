@@ -26,7 +26,7 @@ final class DiagnosticReports: NSObject, MXMetricManagerSubscriber {
 		for old in files.dropFirst(10) {
 			try? FileManager.default.removeItem(at: old)
 		}
-		appNote("[diag] \(payloads.count) crash or hang reports received")
+		appNote("[diag] %d crash or hang reports received", payloads.count)
 	}
 }
 
@@ -90,9 +90,10 @@ final class ConnectionLog: ObservableObject {
 	}
 }
 
-func appNote(_ text: String) {
-	os_log("%{public}@", log: appLog, text)
-	ConnectionLog.shared.add(text)
+func appNote(_ key: String, _ arguments: CVarArg...) {
+	let diagnostic = String(format: key, locale: Locale(identifier: "en_US_POSIX"), arguments: arguments)
+	os_log("%{public}@", log: appLog, diagnostic)
+	ConnectionLog.shared.add(diagnostic)
 }
 
 enum RendererType: Int {
@@ -133,6 +134,37 @@ struct KeyBoardKeyEvent {
 	var isPressBegin: Bool
 }
 
+private enum RetiredParsec {
+	private static let settleTime: TimeInterval = 120
+	private static let queue = DispatchQueue(label: "OpenParsec retired sdk", qos: .utility)
+	private static var waiting: [(parsec: OpaquePointer, ran: TimeInterval)] = []
+	private static var lastTick = Date()
+
+	static func add(_ parsec: OpaquePointer) {
+		queue.async {
+			waiting.append((parsec, 0))
+			guard waiting.count == 1 else { return }
+			lastTick = Date()
+			tick()
+		}
+	}
+
+	private static func tick() {
+		queue.asyncAfter(deadline: .now() + 5) {
+			let gap = Date().timeIntervalSince(lastTick)
+			lastTick = Date()
+			if gap > 0 && gap < 10 {
+				for i in waiting.indices { waiting[i].ran += gap }
+			}
+			while let old = waiting.first, old.ran >= settleTime {
+				waiting.removeFirst()
+				ParsecDestroy(old.parsec)
+			}
+			if !waiting.isEmpty { tick() }
+		}
+	}
+}
+
 class ParsecSDKBridge: ParsecService {
 	var hostWidth: Float = 1920
 
@@ -140,7 +172,20 @@ class ParsecSDKBridge: ParsecService {
 
 	static let PARSEC_VER: UInt32 = UInt32((PARSEC_VER_MAJOR << 16) | PARSEC_VER_MINOR)
 
-	private var _parsec: OpaquePointer!
+	private let parsecLock = NSLock()
+	private var currentParsec: OpaquePointer?
+	private var _parsec: OpaquePointer! {
+		get {
+			parsecLock.lock()
+			defer { parsecLock.unlock() }
+			return currentParsec
+		}
+		set {
+			parsecLock.lock()
+			currentParsec = newValue
+			parsecLock.unlock()
+		}
+	}
 	private var _audio: OpaquePointer!
 	private let _audioPtr: UnsafeRawPointer
 
@@ -176,6 +221,9 @@ class ParsecSDKBridge: ParsecService {
 	// when we last told the host where to put the cursor
 	private var lastMoveSent: CFTimeInterval = 0
 	private var dimsSetAt: CFTimeInterval = 0
+	private var clientScale: Float = 1
+	private var pointerInside = false
+	private var carried: CGPoint?
 
 	init() {
 		os_log("%{public}@", log: sdkLog, "Parsec SDK Version: " + String(ParsecSDKBridge.PARSEC_VER))
@@ -188,7 +236,7 @@ class ParsecSDKBridge: ParsecService {
 				let line = "[\(level == LOG_DEBUG ? "D" : "I")] \(String(cString: msg))"
 				os_log("%{public}@", log: sdkLog, type: level == LOG_DEBUG ? .info : .default, line)
 				ConnectionLog.shared.add("sdk \(line)")
-				if line.contains("signal_") && line.contains("] = -") {
+				if line.contains("signal_event_dispatch") && line.contains("] = -") {
 					let at = Date()
 					DispatchQueue.main.async { CParsec.setupError = (line, at) }
 				}
@@ -199,6 +247,11 @@ class ParsecSDKBridge: ParsecService {
 
 		self._audioPtr = UnsafeRawPointer(_audio)
 
+		_parsec = Self.makeParsec()
+	}
+
+	private static func makeParsec() -> OpaquePointer? {
+		var parsec: OpaquePointer?
 		do {
 			let reservedCfg = ["ssHost": "kessel-ws.parsec.app"]
 			let json = JSONEncoder()
@@ -208,17 +261,20 @@ class ParsecSDKBridge: ParsecService {
 				guard let jsonStrPtr = jsonStrBPtr.baseAddress else {
 					return
 				}
-				ParsecInit(ParsecSDKBridge.PARSEC_VER, nil, jsonStrPtr, &_parsec)
+				ParsecInit(ParsecSDKBridge.PARSEC_VER, nil, jsonStrPtr, &parsec)
 			}
 
 		} catch {
 			print("error: \(error)")
 		}
-
+		return parsec
 	}
 
 	deinit {
-		ParsecDestroy(_parsec)
+		if let parsec = _parsec {
+			ParsecClientDisconnect(parsec)
+			RetiredParsec.add(parsec)
+		}
 		audio_destroy(&_audio)
 	}
 
@@ -229,7 +285,7 @@ class ParsecSDKBridge: ParsecService {
 			var d = d
 			return "\(d.index) \(String.fromBuffer(&d.name.0, length: 16).trimmingCharacters(in: CharacterSet(charactersIn: "\0")))\(d.h265 ? " h265" : "")"
 		}
-		appNote("[decoder] \(list.joined(separator: ", "))")
+		appNote("[decoder] %@", list.joined(separator: ", "))
 
 		var parsecClientCfg = ParsecClientConfig()
 		parsecClientCfg.video.0.decoderIndex = 1
@@ -279,6 +335,10 @@ class ParsecSDKBridge: ParsecService {
 		ParsecClientDisconnect(_parsec)
 		audio_clear(&_audio)
 		audio_hold(false, _audioPtr)
+		if let fresh = Self.makeParsec() {
+			RetiredParsec.add(_parsec)
+			_parsec = fresh
+		}
 		ParsecBackgroundManager.shared.connectionDidEnd()
 		let status = connect(peerID)
 		if status != PARSEC_OK && status != PARSEC_CONNECTING {
@@ -342,6 +402,8 @@ class ParsecSDKBridge: ParsecService {
 		let oldSize = CGSize(width: CGFloat(clientWidth), height: CGFloat(clientHeight))
 		clientWidth = Float(width)
 		clientHeight = Float(height)
+		clientScale = Float(scale)
+		pointerInside = false
 		guard hasFrame, oldSize.width > 0, oldSize.height > 0 else {
 			hasFrame = true
 			mouseInfo.mouseX = Int32(width / 2)
@@ -354,16 +416,16 @@ class ParsecSDKBridge: ParsecService {
 	}
 
 	private func carryCursor(_ point: CGPoint, from old: CGSize, to new: CGSize) -> CGPoint {
-		let host = CGSize(width: CGFloat(hostWidth), height: CGFloat(hostHeight))
-		guard host.width > 0, host.height > 0 else {
+		guard hostWidth > 0, hostHeight > 0 else {
 			return CGPoint(x: point.x * new.width / old.width, y: point.y * new.height / old.height)
 		}
-		let oldScale = min(old.width / host.width, old.height / host.height)
-		let newScale = min(new.width / host.width, new.height / host.height)
-		let hostX = (point.x - (old.width - host.width * oldScale) / 2) / oldScale
-		let hostY = (point.y - (old.height - host.height * oldScale) / 2) / oldScale
-		let x = hostX * newScale + (new.width - host.width * newScale) / 2
-		let y = hostY * newScale + (new.height - host.height * newScale) / 2
+		let before = CursorPositionHelper.picture(width: Float(old.width), height: Float(old.height))
+		let after = CursorPositionHelper.picture(width: Float(new.width), height: Float(new.height))
+		// fill can crop the spot away, keep it for the turn back
+		let host = carried ?? CGPoint(x: (point.x - CGFloat(before.x)) / CGFloat(before.sx), y: (point.y - CGFloat(before.y)) / CGFloat(before.sy))
+		carried = host
+		let x = host.x * CGFloat(after.sx) + CGFloat(after.x)
+		let y = host.y * CGFloat(after.sy) + CGFloat(after.y)
 		return CGPoint(x: min(max(x, 0), new.width), y: min(max(y, 0), new.height))
 	}
 
@@ -393,17 +455,18 @@ class ParsecSDKBridge: ParsecService {
 		var e: ParsecClientEvent!
 		var _event = ParsecClientEvent()
 		var pollSuccess = false
+		let parsec = _parsec
 		withUnsafeMutablePointer(to: &_event, {(_eventPtr) in
-			pollSuccess = ParsecClientPollEvents(_parsec, timeout, _eventPtr)
+			pollSuccess = ParsecClientPollEvents(parsec, timeout, _eventPtr)
 			e = _eventPtr.pointee
 		})
 		if !pollSuccess {
-			return ParsecClientGetStatus(_parsec, nil) != PARSEC_OK
+			return ParsecClientGetStatus(parsec, nil) != PARSEC_OK
 		}
 		if e.type == CLIENT_EVENT_CURSOR {
-			handleCursorEvent(event: e.cursor, sawCursor: &sawCursor)
+			handleCursorEvent(event: e.cursor, parsec: parsec, sawCursor: &sawCursor)
 		} else if e.type == CLIENT_EVENT_USER_DATA {
-			handleUserDataEvent(event: e.userData)
+			handleUserDataEvent(event: e.userData, parsec: parsec)
 		} else if e.type == CLIENT_EVENT_STREAM {
 			os_log("%{public}@", log: sdkLog, "[stream] s=\(e.stream.stream) status=\(e.stream.status.rawValue)")
 		} else if e.type == CLIENT_EVENT_BLOCKED {
@@ -414,9 +477,9 @@ class ParsecSDKBridge: ParsecService {
 		return false
 	}
 
-	func handleUserDataEvent(event: ParsecClientUserDataEvent) {
+	func handleUserDataEvent(event: ParsecClientUserDataEvent, parsec: OpaquePointer?) {
 
-		let pointer = ParsecGetBuffer(_parsec, event.key)
+		let pointer = ParsecGetBuffer(parsec, event.key)
 		if pointer == nil {
 			return
 		}
@@ -472,7 +535,7 @@ class ParsecSDKBridge: ParsecService {
 
 	}
 
-	func handleCursorEvent(event: ParsecClientCursorEvent, sawCursor: inout Bool) {
+	func handleCursorEvent(event: ParsecClientCursorEvent, parsec: OpaquePointer?, sawCursor: inout Bool) {
 		let prevHidden = mouseInfo.cursorHidden
 		let prevRelative = mouseInfo.mousePositionRelative
 		mouseInfo.cursorHidden = event.cursor.hidden
@@ -487,6 +550,7 @@ class ParsecSDKBridge: ParsecService {
 		let scale = min(clientWidth / hostWidth, clientHeight / hostHeight)
 		let atOrigin = abs(Float(event.cursor.positionX) - (clientWidth - hostWidth * scale) / 2) < 1 && abs(Float(event.cursor.positionY) - (clientHeight - hostHeight * scale) / 2) < 1
 		if didSetDimensions && !settling && !atOrigin && (prevHidden || prevRelative || !isEcho) && !event.cursor.relative && !event.cursor.hidden {
+			carried = nil
 			let shown = fromFitted(Float(event.cursor.positionX), Float(event.cursor.positionY))
 			mouseInfo.mouseX = ParsecSDKBridge.clamp(Int32(shown.x.rounded()), minValue: 0, maxValue: Int32(clientWidth))
 			mouseInfo.mouseY = ParsecSDKBridge.clamp(Int32(shown.y.rounded()), minValue: 0, maxValue: Int32(clientHeight))
@@ -495,7 +559,7 @@ class ParsecSDKBridge: ParsecService {
 		if event.cursor.imageUpdate || !sawCursor {
 			sawCursor = true
 			let imgKey = event.key
-			let pointer = ParsecGetBuffer(_parsec, imgKey)
+			let pointer = ParsecGetBuffer(parsec, imgKey)
 			if pointer == nil {
 				return
 			}
@@ -559,14 +623,18 @@ class ParsecSDKBridge: ParsecService {
 		sendMousePosition(x, y)
 
 		// Send the mouse button state
-		var buttonMessage = ParsecMessage()
-		buttonMessage.type = MESSAGE_MOUSE_BUTTON
-		buttonMessage.mouseButton.button = button
-		buttonMessage.mouseButton.pressed = pressed
-		ParsecClientSendMessage(_parsec, &buttonMessage)
+		sendMouseClickMessage(button, pressed)
 	}
 
 	func sendMouseClickMessage(_ button: ParsecMouseButton, _ pressed: Bool) {
+		if pressed && !pointerInside && !mouseInfo.mousePositionRelative {
+			let sdk = toFitted(Float(mouseInfo.mouseX), Float(mouseInfo.mouseY))
+			let x = Int32(sdk.x.rounded()), y = Int32(sdk.y.rounded())
+			let inside = pulledInside(x, y)
+			if abs(inside.x - x) <= 12 && abs(inside.y - y) <= 12 {
+				sendMotion(inside.x, inside.y)
+			}
+		}
 		var buttonMessage = ParsecMessage()
 		buttonMessage.type = MESSAGE_MOUSE_BUTTON
 		buttonMessage.mouseButton.button = button
@@ -601,15 +669,36 @@ class ParsecSDKBridge: ParsecService {
 	}
 
 	func sendMousePosition(_ x: Int32, _ y: Int32) {
-		lastMoveSent = CACurrentMediaTime()
 		mouseInfo.mouseX = ParsecSDKBridge.clamp(x, minValue: 0, maxValue: Int32(self.clientWidth))
 		mouseInfo.mouseY = ParsecSDKBridge.clamp(y, minValue: 0, maxValue: Int32(self.clientHeight))
+		let sdk = toFitted(Float(x), Float(y))
+		sendMotion(Int32(sdk.x.rounded()), Int32(sdk.y.rounded()))
+	}
+
+	private func sendMotion(_ x: Int32, _ y: Int32) {
+		lastMoveSent = CACurrentMediaTime()
+		carried = nil
+		let inside = pulledInside(x, y)
+		pointerInside = inside.x == x && inside.y == y
 		var motionMessage = ParsecMessage()
 		motionMessage.type = MESSAGE_MOUSE_MOTION
-		let sdk = toFitted(Float(x), Float(y))
-		motionMessage.mouseMotion.x = Int32(sdk.x.rounded())
-		motionMessage.mouseMotion.y = Int32(sdk.y.rounded())
+		motionMessage.mouseMotion.x = x
+		motionMessage.mouseMotion.y = y
 		ParsecClientSendMessage(_parsec, &motionMessage)
+	}
+
+	private func pulledInside(_ x: Int32, _ y: Int32) -> (x: Int32, y: Int32) {
+		let width = (clientWidth.rounded(.down) * clientScale).rounded(.toNearestOrEven)
+		let height = (clientHeight.rounded(.down) * clientScale).rounded(.toNearestOrEven)
+		guard hasFrame, width > 0, height > 0, hostWidth > 0, hostHeight > 0 else { return (x, y) }
+		let fit = min(height / hostHeight, width / hostWidth)
+		func pull(_ value: Int32, _ size: Float, _ side: Float) -> Int32 {
+			let first = (side - size) * 0.5
+			let low = (first.rounded(.up) / clientScale).rounded(.up)
+			let high = (((first + size).rounded(.up) - 1) / clientScale).rounded(.down)
+			return ParsecSDKBridge.clamp(value, minValue: Int32(low), maxValue: Int32(high))
+		}
+		return (pull(x, fit * hostWidth, width), pull(y, fit * hostHeight, height))
 	}
 
 	func sendMouseRelativeMove(_ dx: Int32, _ dy: Int32) {
