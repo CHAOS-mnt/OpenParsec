@@ -26,16 +26,8 @@ struct MainView: View {
 
 	@State var showLogoutAlert: Bool = false
 
-	@State var isConnecting: Bool = false
-	@State var waitingForApproval: Bool = false
-	@State var retryingConnect: Bool = false
-	@State var connectPolls = 0
-	@State var connectingToName: String = ""
+	@State var attempt: ConnectAttempt?
 	@State var pollTimer: Timer?
-	@State var approvalStartedAt: Date?
-	@State var connectStartedAt = Date()
-	@State private var attemptPolicy = ConnectionAttemptPolicy()
-	@State private var approvalPolls = 0
 	@State private var showConnectionHelp = false
 
 	@State var isRefreshing: Bool = false
@@ -47,7 +39,7 @@ struct MainView: View {
 	@State private var lastHostShown: String?
 
 	var busy: Bool {
-		isConnecting || inSettings
+		attempt != nil || inSettings
 	}
 
 	init(_ controller: ContentView?) {
@@ -175,7 +167,7 @@ struct MainView: View {
 									.multilineTextAlignment(.center)
 									.opacity(0.5)
 							}
-							if let lastHost = lastHostShown, !isConnecting {
+							if let lastHost = lastHostShown, attempt == nil {
 								VStack(spacing: 0) {
 									HStack {
 										VStack(alignment: .leading, spacing: 4) {
@@ -428,10 +420,10 @@ struct MainView: View {
 			SettingsView(visible: $inSettings)
 
 			// Loading elements
-			if isConnecting {
+			if let attempt {
 				VStack(spacing: 12) {
-					ActivityIndicator(isAnimating: $isConnecting, style: .large, tint: .white)
-					Text(waitingForApproval ? localizedFormat("Waiting for %@ to approve you...", connectingToName) : retryingConnect ? localizedFormat("%@ didn't answer, trying again...", connectingToName) : localizedFormat("Requesting connection to %@...", connectingToName))
+					ActivityIndicator(isAnimating: .constant(true), style: .large, tint: .white)
+					Text(attempt.waitingForApproval ? localizedFormat("Waiting for %@ to approve you...", attempt.hostname) : attempt.retried ? localizedFormat("%@ didn't answer, trying again...", attempt.hostname) : localizedFormat("Requesting connection to %@...", attempt.hostname))
 						.font(.system(size: 16, weight: .medium))
 						.foregroundColor(.white)
 						.multilineTextAlignment(.center)
@@ -484,13 +476,13 @@ struct MainView: View {
 		NetworkWatcher.shared.start()
 
 		ParsecBackgroundManager.shared.onShortcutReconnect = {
-			if !isConnecting { reconnectLastHost() }
+			if attempt == nil { reconnectLastHost() }
 		}
 		let pending = ParsecBackgroundManager.shared.reconnectPending
 		ParsecBackgroundManager.shared.reconnectPending = false
 
 		NetworkWatcher.shared.whenKnown {
-			if (SettingsHandler.autoConnectOnLaunch && ParsecBackgroundManager.shared.resumeOnLaunch || pending) && !isConnecting && !ParsecBackgroundManager.shared.hasActiveConnection, ParsecBackgroundManager.shared.lastPeerId != nil {
+			if (SettingsHandler.autoConnectOnLaunch && ParsecBackgroundManager.shared.resumeOnLaunch || pending) && attempt == nil && !ParsecBackgroundManager.shared.hasActiveConnection, ParsecBackgroundManager.shared.lastPeerId != nil {
 				reconnectLastHost()
 			}
 		}
@@ -682,11 +674,7 @@ struct MainView: View {
 		showConnectionHelp = false
 		if NetworkWatcher.shared.noNetwork {
 			appNote("[connect] no network, not trying")
-			withAnimation {
-				isConnecting = false
-				waitingForApproval = false
-				retryingConnect = false
-			}
+			withAnimation { attempt = nil }
 			baseAlertText = localizedString("No network connection")
 			showBaseAlert = true
 			return
@@ -706,18 +694,12 @@ struct MainView: View {
 		pollTimer = nil
 		CParsec.initialize()
 		DataManager.model.reset()
-		ParsecBackgroundManager.shared.reconnectAttempts = 0
-		connectingToName = who.hostname
-		retryingConnect = retried
-		withAnimation { isConnecting = true }
+		ParsecBackgroundManager.shared.reconnectCount.reset()
+		let next = ConnectAttempt(hostname: who.hostname, retried: retried)
+		if retried { attempt = next } else { withAnimation { attempt = next } }
 
-		connectStartedAt = Date()
 		let status = CParsec.connect(who.id)
 		appNote("[connect] started, status %d, network %@", status.rawValue, NetworkWatcher.shared.interfaceDescription)
-		connectPolls = 0
-		attemptPolicy = ConnectionAttemptPolicy()
-		approvalPolls = 0
-		approvalStartedAt = nil
 
 		// Polling status
 		pollTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { _ in
@@ -728,48 +710,45 @@ struct MainView: View {
 	}
 
 	func pollConnect(_ who: IdentifiableHostInfo) {
-		guard isConnecting, attemptPolicy.tick(isActive: UIApplication.shared.applicationState == .active) else { return }
+		guard var current = attempt, current.policy.tick(isActive: UIApplication.shared.applicationState == .active) else { return }
 		let status = CParsec.getStatus()
-		connectPolls += 1
+		current.polls += 1
+		attempt = current
 
-		if let err = CParsec.setupError, err.at > connectStartedAt, status == PARSEC_CONNECTING || status == CONNECT_WRN_APPROVAL {
+		if let err = CParsec.setupError, err.at > current.startedAt, status == PARSEC_CONNECTING || status == CONNECT_WRN_APPROVAL {
 			CParsec.setupError = nil
-			appNote("[connect] SDK setup failed after %d polls, retried %@: %@", connectPolls, localizedString(retryingConnect ? "yes" : "no"), err.line)
+			appNote("[connect] SDK setup failed after %d polls, retried %@: %@", current.polls, localizedString(current.retried ? "yes" : "no"), err.line)
 			retryOrGiveUp(who)
 			return
 		}
 
 		if status == PARSEC_CONNECTING {
-			if attemptPolicy.timedOut { retryOrGiveUp(who) }
+			if current.policy.timedOut { retryOrGiveUp(who) }
 			return
 		}
 
-		if ConnectionAttemptPolicy.shouldRetry(isPeerFailure: status.isPeerConnectionFailure, alreadyRetried: retryingConnect) {
+		if ConnectionAttemptPolicy.shouldRetry(isPeerFailure: status.isPeerConnectionFailure, alreadyRetried: current.retried) {
 			appNote("[connect] retrying peer setup, code %d", status.rawValue)
 			retryOrGiveUp(who)
 			return
 		}
 
 		if status == CONNECT_WRN_APPROVAL {
-			if approvalStartedAt == nil {
-				appNote("[connect] status %d after %d polls, retried %@", status.rawValue, connectPolls, localizedString(retryingConnect ? "yes" : "no"))
-				if connectPolls >= 20 {
+			let first = !current.waitingForApproval
+			if first {
+				appNote("[connect] status %d after %d polls, retried %@", status.rawValue, current.polls, localizedString(current.retried ? "yes" : "no"))
+				if current.polls >= 20 {
 					retryOrGiveUp(who)
 					return
 				}
 			}
-			approvalStartedAt = approvalStartedAt ?? Date()
-			approvalPolls += 1
-			attemptPolicy = ConnectionAttemptPolicy()
-			if !waitingForApproval { withAnimation { waitingForApproval = true } }
-			if approvalPolls < 60 { return }
+			current.approvalPolls += 1
+			current.policy = ConnectionAttemptPolicy()
+			if first { withAnimation { attempt = current } } else { attempt = current }
+			if current.approvalPolls < 60 { return }
 		}
 
-		withAnimation {
-			isConnecting = false
-			waitingForApproval = false
-			retryingConnect = false
-		}
+		withAnimation { attempt = nil }
 		appNote("[connect] result %d", status.rawValue)
 
 		if status == PARSEC_OK {
@@ -790,26 +769,18 @@ struct MainView: View {
 	func retryOrGiveUp(_ who: IdentifiableHostInfo) {
 		pollTimer?.invalidate()
 		CParsec.disconnect()
-		if !retryingConnect {
+		if attempt?.retried == false {
 			connectTo(who, retried: true)
 			return
 		}
-		withAnimation {
-			isConnecting = false
-			retryingConnect = false
-			waitingForApproval = false
-		}
+		withAnimation { attempt = nil }
 		baseAlertText = localizedFormat("%@ didn't answer the connection request", who.hostname)
 		showBaseAlert = true
 	}
 
 	func cancelConnection() {
 		appNote("[connect] cancelled")
-		withAnimation {
-			isConnecting = false
-			waitingForApproval = false
-			retryingConnect = false
-		}
+		withAnimation { attempt = nil }
 
 		CParsec.disconnect()
 
