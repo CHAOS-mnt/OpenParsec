@@ -17,7 +17,6 @@ struct ParsecStatusBar: View {
 	@State var networkFailureSince: Date?
 	@State var frameHeld = false
 	@State var parsecViewController: ParsecViewController?
-	@State var wasDisconnected: Bool = true
 	@State var liveSince: CFTimeInterval?
 	@State var seenInterfaceChanges = NetworkWatcher.shared.interfaceChanges
 	let timer = Timer.publish(every: 0.5, on: .main, in: .common).autoconnect()
@@ -206,7 +205,6 @@ struct ParsecStatusBar: View {
 				try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
 				ParsecBackgroundManager.shared.connectionDidEnd()
 				ParsecBackgroundManager.shared.markForReconnect()
-				wasDisconnected = true
 				return
 			}
 
@@ -235,7 +233,6 @@ struct ParsecStatusBar: View {
 			}
 
 			isReconnecting = false
-			wasDisconnected = true
 			let silent = SettingsHandler.autoReconnect && !SettingsHandler.errorPrompts && !status.isPermanentFailure
 			appNote("[stream] ended, status %d, %@", status.rawValue, localizedString(silent ? "silent" : "alert"))
 			if silent {
@@ -314,7 +311,6 @@ struct ParsecView: View {
 
 	@State var showDCAlert: Bool = false
 	@State var DCAlertText: String = "Disconnected (reason unknown)"
-	@State var metricInfo: String = "Loading..."
 
 	@State var hideOverlay: Bool = false
 	@State var hideKeyboardButton: Bool = false
@@ -332,7 +328,6 @@ struct ParsecView: View {
 	@Environment(\.verticalSizeClass) var verticalSizeClass
 
 	@State var muted: Bool = false
-	@State var preferH265: Bool = true
 	@State var isReconnecting: Bool = false
 	@State var connectionLost: Bool = false
 	@State var showSettings: Bool = false
@@ -565,14 +560,6 @@ struct ParsecView: View {
 			if interrupted { parsecViewController.setKeyboardVisible(false) }
 		}
 		.onAppear(perform: post)
-		.onReceive(NotificationCenter.default.publisher(for: NSNotification.Name("ParsecBackgroundDisconnect"))) { _ in
-			if #available(iOS 15.0, *) {
-				if PictureInPictureManager.shared.isPiPActive {
-					return
-				}
-			}
-			disconnect(isBackgroundDisconnect: true)
-		}
 		.frame(minHeight: 0, maxHeight: .infinity)
 		.edgesIgnoringSafeArea(.all)
 		.overlay(SettingsView(visible: $showSettings))
@@ -718,9 +705,6 @@ struct ParsecView: View {
 		ParsecBackgroundManager.shared.onRendererFallback = { [self] in
 			ParsecBackgroundManager.shared.reconnectPending = true
 			disconnect()
-		}
-		ParsecBackgroundManager.shared.onShouldDisconnect = {
-			NotificationCenter.default.post(name: NSNotification.Name("ParsecBackgroundDisconnect"), object: nil)
 		}
 		ParsecBackgroundManager.shared.onEndedInBackground = { [self] in
 			ParsecBackgroundManager.shared.onNextFrame = nil

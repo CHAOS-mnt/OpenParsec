@@ -54,7 +54,6 @@ class PictureInPictureManager: NSObject {
 
 	var onPiPStopped: (() -> Void)?
 	var onPiPStartFailed: (() -> Void)?
-	var onRestoreUserInterface: (() -> Void)?
 
 	private override init() {
 		super.init()
@@ -483,7 +482,6 @@ class PictureInPictureManager: NSObject {
 		resetDisplayLayerFailureState()
 		onPiPStopped = nil
 		onPiPStartFailed = nil
-		onRestoreUserInterface = nil
 
 		// Deactivate the audio session so iOS stops keeping the app alive
 		// for audio playback in the background
@@ -514,7 +512,6 @@ extension PictureInPictureManager: AVPictureInPictureControllerDelegate {
 
 	func pictureInPictureController(_ pictureInPictureController: AVPictureInPictureController,
 									restoreUserInterfaceForPictureInPictureStopWithCompletionHandler completionHandler: @escaping (Bool) -> Void) {
-		onRestoreUserInterface?()
 		completionHandler(true)
 	}
 

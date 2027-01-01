@@ -49,19 +49,11 @@ class ParsecBackgroundManager {
 	var onShortcutReconnect: (() -> Void)?
 	var reconnectPending = false
 	static let reconnectShortcut = "reconnect"
-	var onShouldDisconnect: (() -> Void)?
 	static let reconnectActivity = "com.aigch.OpenParsec.reconnect"
 	private var suggestion: NSUserActivity?
 
 	var isMarkedForReconnect: Bool {
 		return didDisconnectDueToBackground || isReconnecting
-	}
-
-	var isPiPActive: Bool {
-		if #available(iOS 15.0, *) {
-			return PictureInPictureManager.shared.isPiPActive
-		}
-		return false
 	}
 
 	private init() {
@@ -121,9 +113,6 @@ class ParsecBackgroundManager {
 		isPaused = false
 	}
 
-	func sceneWillResignActive() {
-	}
-
 	func sceneDidBecomeActive() {
 		audioCheck?.invalidate()
 		audioCheck = nil
@@ -134,18 +123,6 @@ class ParsecBackgroundManager {
 
 			DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
 				self?.onShouldReconnect?(peerId)
-			}
-		}
-	}
-
-	func sceneDidEnterBackground() {
-		if hasActiveConnection && !isPaused {
-			var pipAttempted = false
-			if #available(iOS 15.0, *) {
-				pipAttempted = isPiPActive || PictureInPictureManager.shared.isStarting
-			}
-			if !pipAttempted {
-				didDisconnectDueToBackground = true
 			}
 		}
 	}
