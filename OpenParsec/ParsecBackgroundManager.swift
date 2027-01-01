@@ -30,8 +30,7 @@ class ParsecBackgroundManager {
 	}
 	private var didDisconnectDueToBackground = false
 	private(set) var isReconnecting = false
-	var reconnectAttempts = 0
-	var reconnectStartTime = Date()
+	var reconnectCount = ReconnectCount()
 	var resumedAt: Date?
 	var isPaused = false
 	private var holdTask: UIBackgroundTaskIdentifier = .invalid
@@ -222,7 +221,7 @@ class ParsecBackgroundManager {
 		endedByUser = true
 		endedInBackground = false
 		isReconnecting = false
-		reconnectAttempts = 0
+		reconnectCount.reset()
 		resumeOnLaunch = false
 	}
 

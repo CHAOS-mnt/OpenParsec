@@ -706,7 +706,7 @@ struct MainView: View {
 		pollTimer = nil
 		CParsec.initialize()
 		DataManager.model.reset()
-		ParsecBackgroundManager.shared.reconnectAttempts = 0
+		ParsecBackgroundManager.shared.reconnectCount.reset()
 		connectingToName = who.hostname
 		retryingConnect = retried
 		withAnimation { isConnecting = true }
