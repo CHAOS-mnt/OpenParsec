@@ -8,7 +8,7 @@ Design changes and new features always need a discussion first. Please open one 
 
 Keep each PR to one fix or one feature. You will be asked to split your PR before review if it mixes unrelated changes.
 
-A project that builds doesn't mean it passes testing. Run it in the simulator (aka Device Hub in Xcode 27) on the newest iOS and the oldest you can install, and preferably, against a real device.
+A project that builds doesn't mean it passes testing. Run it in the simulator (aka Device Hub in Xcode 27) on the newest iOS and the oldest you can install, and preferably, against a real device. Open one simulator and run `make sim`.
 
 Before you change application behavior, think about the experience from the user's side, not just the code.
 
